@@ -1,0 +1,22 @@
+<div class="tc" id="tiny-clash">
+<header class="topbar"><button class="brand" data-action="home" aria-label="Tiny Clash main menu"><span class="brandmark">✦</span> tiny<span>clash</span><i>.</i></button><div class="top-actions"><button class="icon-btn" data-action="help" aria-label="How to play" title="How to play">?</button><button class="icon-btn" data-action="sound" aria-label="Toggle sound" title="Toggle sound">♪</button></div></header>
+<main>
+<section id="menu" class="menu screen">
+<div class="eyebrow"><span class="dot"></span> THE LITTLE DUEL CLUB</div>
+<div class="hero-mascots" id="hero-mascots"></div>
+<h1>Tiny <span>Clash<span class="period">.</span></span></h1><p class="tagline">Small heroes. Big battles.</p><p class="intro">Rock, paper, scissors — with a little magic. Pick your tiny fighter, outsmart your rival, and make every move count.</p>
+<button class="primary play-btn" data-action="start">Solo battle <span>→</span></button><button class="secondary-btn online-btn" data-action="online">Play with a friend <span>♡</span></button><button class="text-btn" data-action="help">How to play</button><div class="menu-footer"><span>✧</span> A tiny game for big thinkers <span>✧</span></div>
+</section>
+<section id="battle" class="screen hidden">
+<div class="battle-heading"><div><div class="eyebrow"><span class="dot"></span> THE DUEL</div><h2>Ready, set, clash<span class="period">!</span></h2></div><button class="small-btn" data-action="pause" aria-label="Pause game">Ⅱ <span>Pause</span></button></div>
+<div id="room-indicator" class="room-indicator hidden"></div><div class="arena">
+<div class="scoreboard"><div class="fighter-score"><div class="score-label"><span class="player-dot"></span> YOU <span id="p-health-text">100/100</span></div><div class="health-track"><div id="p-health" class="health-fill"></div></div><div id="p-energy" class="energy" aria-label="Player energy"></div></div><div class="round"><span>ROUND</span><strong id="round-number">01</strong></div><div class="fighter-score enemy-score"><div class="score-label"><span class="enemy-dot"></span> RIVAL <span id="e-health-text">100/100</span></div><div class="health-track"><div id="e-health" class="health-fill enemy-fill"></div></div><div id="e-energy" class="energy" aria-label="Rival energy"></div></div></div>
+<div class="stage"><div class="spark s1">✧</div><div class="spark s2">✧</div><div class="spark s3">·</div><div class="spark s4">✦</div><div id="p-fighter" class="fighter"></div><div class="versus">vs.</div><div id="e-fighter" class="fighter"></div><div class="ground"></div></div>
+<div class="arena-message" aria-live="polite"><div id="battle-message">Choose your tiny hero!</div><small id="battle-detail">Your rival is waiting for your move.</small></div><div id="status-row" class="status-row"></div>
+</div>
+<div class="controls"><div class="section-label"><span><b>01</b> Pick a hero</span><small>Rock • Paper • Scissors</small></div><div class="choices" id="choices"></div><div class="section-label skill-heading"><span><b>02</b> Add a little magic <em>optional</em></span><small id="energy-label">0 / 5 energy</small></div><div class="skills" id="skills"></div><div id="skill-detail" class="skill-detail" aria-live="polite">Skills unlock as you earn energy each round.</div><button class="primary clash-btn" id="clash" data-action="clash" disabled>Clash! <span>↗</span></button><p class="keyboard-hint">Press 1, 2, 3 to pick • Enter to clash</p></div>
+</section>
+<section id="result" class="screen menu hidden"><div class="eyebrow"><span class="dot"></span> DUEL COMPLETE</div><div id="result-art" class="result-art"></div><h1 id="result-title">You win!</h1><p id="result-subtitle" class="intro"></p><div id="result-stats" class="result-stats"></div><button id="replay-btn" class="primary play-btn" data-action="start">Play again <span>↻</span></button><button class="text-btn" data-action="home">Main menu</button></section>
+</main><footer class="footer"><span>tiny clash © 2026</span><span>made for little moments <span class="heart">♥</span></span></footer>
+<div id="dialog" class="overlay hidden"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><button class="icon-btn close" data-action="close" aria-label="Close dialog">×</button><div id="dialog-body"></div></div></div>
+</div>
