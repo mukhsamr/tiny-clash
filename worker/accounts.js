@@ -14,7 +14,7 @@ export async function passwordHash(password,salt,pepper){
 }
 export function sameHash(a,b){if(a.length!==b.length)return false;let diff=0;for(let i=0;i<a.length;i++)diff|=a.charCodeAt(i)^b.charCodeAt(i);return diff===0;}
 export const validUsername=s=>typeof s==='string'&&/^[A-Za-z0-9_]{3,20}$/.test(s);
-export const validPassword=s=>typeof s==='string'&&s.length>=12&&s.length<=128;
+export const validPassword=s=>typeof s==='string'&&s.length>=6&&s.length<=128;
 const token=req=>req.headers.get('Cookie')?.match(/(?:^|;\s*)tc_session=([a-f0-9]{64})(?:;|$)/)?.[1];
 const cookie=(req,value,age)=>`${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${new URL(req.url).protocol==='https:'?'; Secure':''}`;
 export function json(data,status=200,extra={}){return Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}})}
@@ -30,7 +30,7 @@ export async function accountApi(req,env,ctx){const url=new URL(req.url),path=ur
   if(req.method!=='POST')return json({error:'Method not allowed.'},405);
   if(!await limited(env,'AUTH_LIMIT',ip(req)))return json({error:'Too many attempts. Try again shortly.'},429);
   let data;try{data=await body(req)}catch{return json({error:'Invalid request.'},400)}
-  const {username,password}=data||{};if(!validUsername(username)||!validPassword(password))return json({error:'Use 3–20 letters, digits or underscores and a 12–128 character password.'},400);
+  const {username,password}=data||{};if(!validUsername(username)||!validPassword(password))return json({error:'Use 3–20 letters, digits or underscores and a 6–128 character password.'},400);
   if(!await limited(env,'AUTH_LIMIT','name:'+username.toLowerCase()))return json({error:'Too many attempts. Try again shortly.'},429);
   if(path.endsWith('/register')){const user={id:crypto.randomUUID(),username};const salt=random(16),hash=await passwordHash(password,salt,env.AUTH_PEPPER);const result=await env.DB.prepare('INSERT INTO users(id,username,password_hash,salt,created_at) VALUES(?,?,?,?,?) ON CONFLICT(username) DO NOTHING').bind(user.id,username,hash,salt,Date.now()).run();if(!result.meta.changes)return json({error:'Username is unavailable.'},409);return newSession(req,env,user);}
   const user=await env.DB.prepare('SELECT id,username,password_hash,salt FROM users WHERE username=? COLLATE NOCASE').bind(username).first();const hash=await passwordHash(password,user?.salt||'00000000000000000000000000000000',env.AUTH_PEPPER);if(!user||!sameHash(hash,user.password_hash))return json({error:'Incorrect username or password.'},401);return newSession(req,env,user);
