@@ -15,16 +15,128 @@ function close(){dialog=null;$('dialog').classList.add('hidden')}
 function open(type){dialog=type;$('dialog').classList.remove('hidden');$('dialog-body').innerHTML=type==='help'?`<h2 id="dialog-title">How to play</h2><p>Three little heroes. One clever duel.</p><ul><li>Rock beats Scissors, Scissors beats Paper, and Paper beats Rock.</li><li>Win a round to deal 20 damage. Both fighters start at 100 HP.</li><li>Gain 1 energy each round (maximum 5). Pick one special or universal skill before clashing.</li><li>Three wins in a row add 10 damage. From round 11, base damage doubles.</li><li>Foresight reveals a committed rival move and cannot be deselected.</li><li>First to reach zero HP loses.</li></ul><button class="primary" data-action="close">Got it!</button>`:`<h2 id="dialog-title">A little breather.</h2><p>Your tiny heroes can wait a moment.</p><button class="primary" data-action="close">Resume duel</button><button class="text-btn" data-action="home">Leave to main menu</button>`;root.querySelector('.modal .close').focus()}
 function commit(){committed=online?null:enemyMove(state)}
 function setMsg(a,b){$('battle-message').textContent=a;$('battle-detail').textContent=b}
-function renderScore(){for(const [prefix,s] of [['p',state.player],['e',state.enemy]]){$(prefix+'-health').style.width=s.hp+'%';$(prefix+'-health-text').textContent=s.hp+'/100';$(prefix+'-energy').innerHTML=Array.from({length:5},(_,i)=>`<i class="${i<s.energy?'on':''}"></i>`).join('');$(prefix+'-energy').setAttribute('aria-label',`${s.energy} of 5 energy`)}$('round-number').textContent=String(state.round).padStart(2,'0');$('energy-label').textContent=state.player.energy+' / 5 energy';const damageStatus=$('damage-status');const damageLabel=state.round>=DOUBLE_DAMAGE_ROUND?'Sudden death · 2× base damage (20 → 40)':'';if(damageStatus.textContent!==damageLabel)damageStatus.textContent=damageLabel;let tags=[];if(state.player.locked)tags.push('Your skills locked');if(state.enemy.locked)tags.push('Rival skills locked');if(state.player.streak)tags.push('Your streak: '+state.player.streak+'/3');$('status-row').innerHTML=tags.map(t=>`<span>${t}</span>`).join('')}
+function renderScore(){for(const [prefix,s] of [['p',state.player],['e',state.enemy]]){$(prefix+'-health').style.width=s.hp+'%';$(prefix+'-health-text').textContent=s.hp+'/100';$(prefix+'-energy').innerHTML=Array.from({length:5},(_,i)=>`<i class="${i<s.energy?'on':''}"></i>`).join('');$(prefix+'-energy').setAttribute('aria-label',`${s.energy} of 5 energy`)}$('round-number').textContent=String(state.round).padStart(2,'0');$('energy-label').textContent=state.player.energy+' / 5 energy';const suddenDeath=state.round>=DOUBLE_DAMAGE_ROUND;$('battle-arena').classList.toggle('sudden-death',suddenDeath);$('damage-multiplier').classList.toggle('hidden',!suddenDeath);let tags=[];if(state.player.locked)tags.push('Your skills locked');if(state.enemy.locked)tags.push('Rival skills locked');if(state.player.streak)tags.push('Your streak: '+state.player.streak+'/3');$('status-row').innerHTML=tags.map(t=>`<span>${t}</span>`).join('')}
 function renderFighters(ph=selected,eh=skill==='foresight'?committed?.hero:null,pm='happy',em='happy'){$('p-fighter').innerHTML=mascot(ph||'mystery',pm);$('e-fighter').innerHTML=mascot(eh||'mystery',em)+(eh&&!busy&&skill==='foresight'?'<span class="reveal-badge">Revealed!</span>':'')}
 function renderControls(){const locked=skill==='foresight';$('choices').innerHTML=heroes.map((h,i)=>`<button class="choice ${h===selected?'selected':''}" style="--tint:${HEROES[h].tint}" data-hero="${h}" aria-pressed="${h===selected}" ${busy?'disabled':''}>${mascot(h)}<div><strong>${HEROES[h].name}</strong><small>${HEROES[h].type} · ${i+1}</small></div></button>`).join('');const options=[selected?HEROES[selected].skill:'special',...universal];$('skills').innerHTML=options.map(k=>{const sk=SKILLS[k]||{name:'Hero skill',icon:'✦',cost:0,desc:'Pick a hero to unlock its special ability.'};const disabled=busy||revealing||(online&&k==='foresight'&&!rivalReady)||k==='special'||(locked&&k!=='foresight')||!eligible(state.player,selected,k);return `<button class="skill ${skill===k?'selected':''}" data-skill="${k}" title="${sk.desc}" aria-label="${sk.name}, ${sk.cost||'no'} energy. ${sk.desc}" aria-pressed="${skill===k}" ${disabled?'disabled':''}><span class="skill-icon">${sk.icon}</span><strong>${sk.name}</strong><small>${sk.cost?'ϟ '+sk.cost:'—'}</small></button>`}).join('');$('skill-detail').textContent=skill?SKILLS[skill].desc:state.player.locked?'Paper Trap! You cannot use a skill this round.':state.player.energy===0?'Skills unlock as you earn energy each round.':'Choose one skill, or save your energy for later.';$('clash').disabled=busy||revealing||!selected;$('clash').innerHTML=busy?(online?'Waiting / clashing… <span>✦</span>':'Clashing… <span>✦</span>'):'Clash! <span>↗</span>'}
 function choose(h){if(busy||revealing||view!=='battle')return;selected=h;if(skill&&!eligible(state.player,h,skill))skill=null;lastHero=h;sound('pick');renderFighters();renderControls();setMsg('Ready to clash?',skill==='foresight'?'Your rival’s choice is revealed.':'Pick a skill or go straight into battle.')}
 function chooseSkill(k){if(busy||revealing||view!=='battle'||!eligible(state.player,selected,k)||skill==='foresight'||!SKILLS[k])return;if(online&&k==='foresight'){if(!rivalReady)return;revealing=true;send({type:'reveal',round:state.round});renderControls();return}skill=skill===k?null:k;sound('pick');renderFighters();renderControls();if(skill==='foresight')setMsg('A glimpse of the future!','Your rival picked '+HEROES[committed.hero].name+'.')}
-function start(network=false){if(!network)disconnect();finishing=false;rivalReady=false;revealing=false;rivalRematch=false;serial++;state=newGame();selected=null;skill=null;busy=false;lastHero='rock';commit();close();show('battle');renderScore();renderFighters();renderControls();setMsg('Choose your tiny hero!','Your rival is waiting for your move.');$('p-fighter').className=$('e-fighter').className='fighter';sound('pick')}
-function home(){disconnect();serial++;busy=false;close();show('menu')}
+function start(network=false){if(!network)disconnect();finishing=false;rivalReady=false;revealing=false;rivalRematch=false;serial++;state=newGame();selected=null;skill=null;busy=false;lastHero='rock';commit();close();show('battle');renderScore();renderFighters();renderControls();setMsg('Choose your tiny hero!','Your rival is waiting for your move.');$('p-fighter').className=$('e-fighter').className='fighter';clearSkillCards();sound('pick')}
+function home(){disconnect();serial++;busy=false;clearSkillCards();close();show('menu')}
 function floatDamage(target,txt){const n=document.createElement('div');n.className='float-dmg';n.textContent=txt;$(target).append(n)}
 async function clash(){if(busy||revealing||!selected||view!=='battle'||dialog)return;busy=true;if(online){renderControls();setMsg('Move locked!','Waiting for your friend to clash…');send({type:'move',round:state.round,hero:selected,skill});return}return animateRound(resolveRound(state,{hero:selected,skill},committed))}
-async function animateRound(result){busy=true;const token=++serial;renderControls();setMsg('Rock… paper…','Here comes the clash!');renderFighters(selected,null);sound('pick');await wait(330);if(token!==serial)return;renderFighters(result.ph,result.eh);let skills=[result.ps&&'You: '+SKILLS[result.ps].name,result.es&&'Rival: '+SKILLS[result.es].name].filter(Boolean);setMsg('Clash!',skills.join(' · ')||'May the best tiny hero win!');if(result.ps)sound(result.ps);if(result.es&&result.es!==result.ps)sound(result.es);if(result.ps==='shield')$('p-fighter').classList.add('shield');if(result.es==='shield')$('e-fighter').classList.add('shield');await wait(300);if(token!==serial)return;const win=result.winner;let msg,detail;if(win==='draw'){msg='It’s a tie!';detail='No damage this round.';sound('draw')}else{const pWon=win==='player';renderFighters(result.ph,result.eh,pWon?'happy':'hurt',pWon?'hurt':'happy');$(pWon?'p-fighter':'e-fighter').classList.add(pWon?'attack-left':'attack-right');$(pWon?'e-fighter':'p-fighter').classList.add('hit');floatDamage(pWon?'e-fighter':'p-fighter','−'+result.damage+' HP');msg=pWon?(result.combo?'Triple trouble!':'Nice hit!'):'Ouch, little hero!';detail=(pWon?'You dealt ':'Rival dealt ')+result.damage+' damage.';sound(pWon?'hit':'hurt');if((pWon?result.es:result.ps)==='shield')sound('shield');if((pWon?result.ps:result.es)==='trap')sound('trap')}if(result.reversed)detail+=' Rules reversed!';if(result.pHeal||result.eHeal)detail+=' Heal: +'+(result.pHeal||result.eHeal)+' HP'+(result.pHeal&&result.eHeal?' each':'')+'.';state=result.state;renderScore();setMsg(msg,detail);await wait(800);if(token!==serial)return;$('p-fighter').className=$('e-fighter').className='fighter';if(result.done){finish(win==='player');return}state.round++;skill=null;selected=null;busy=false;revealing=false;rivalReady=false;commit();if(online)send({type:'status',round:state.round});renderScore();renderControls();renderFighters();setMsg(state.round===11?'Things are getting serious!':msg,state.round===11?'Sudden death: base damage is doubled.':'Next round! Choose your tiny hero.')}
+function clearSkillCards(){
+ const row=$('skill-reveal');
+ row.classList.add('hidden');
+ row.replaceChildren();
+}
+function revealSkillCards(result){
+ const row=$('skill-reveal');
+ row.innerHTML=[[result.ps,'You','player'],[result.es,'Rival','enemy']].map(([key,label,side])=>{
+  if(!key)return '';
+  const {name,icon,desc}=SKILLS[key];
+  return `<div class="clash-skill clash-skill-${side}"><small>${label}</small><strong><span aria-hidden="true">${icon}</span> ${name}</strong><span>${desc}</span><b class="clash-skill-effect"></b></div>`;
+ }).join('');
+ row.classList.remove('hidden');
+}
+function showSkillEffects(result){
+ const {winner,combo,pHeal,eHeal,ps,es,damageBreakdown:hit}=result;
+ const pWon=winner==='player';
+ for(const [key,side,won,heal] of [[ps,'player',pWon,pHeal],[es,'enemy',!pWon,eHeal]]){
+  if(!key)continue;
+  const effect=root.querySelector('.clash-skill-'+side+' .clash-skill-effect');
+  if(key==='heal'){
+   effect.textContent=heal?`+${heal} HP`:'HP already full';
+  }else if(key==='mimic'){
+   effect.textContent='Draw';
+  }else if(key==='foresight'){
+   effect.textContent='Rival hero revealed before the clash';
+  }else if(key==='reverse'){
+   effect.textContent=result.reversed?'Winning rules reversed':'Reverse canceled';
+  }else if(hit){
+   const base=combo?`(${hit.baseDamage} + 10)`:hit.baseDamage;
+   const multiplier=won?hit.attackMultiplier:hit.defenseMultiplier;
+   if((key==='slash'&&won)||key==='gamble'){
+    const incoming=!won&&hit.attackMultiplier>1?`${base} × ${hit.attackMultiplier}`:base;
+    const total=won?hit.beforeShield/hit.defenseMultiplier:hit.beforeShield;
+    effect.textContent=`${incoming} × ${multiplier} = ${total} damage`;
+   }else if(key==='shield'&&!won){
+    effect.textContent=hit.afterShield===0?'Immune':`${hit.beforeShield} → ${hit.afterShield} damage`;
+   }else if(key==='trap'&&won){
+    effect.textContent=side==='player'?'Rival skill locked next round':'Your skill locked next round';
+   }
+  }
+ }
+}
+async function animateRound(result){
+ busy=true;
+ const token=++serial;
+ const hasSkills=Boolean(result.ps||result.es);
+ renderControls();
+ setMsg('Rock… paper…','Here comes the clash!');
+ renderFighters(selected,null);
+ sound('pick');
+ await wait(330);
+ if(token!==serial)return;
+ if(hasSkills){
+  renderFighters(result.originalP??result.ph,result.originalE??result.eh);
+  revealSkillCards(result);
+  setMsg('Skills revealed!','Here comes the clash!');
+  await new Promise(resolve=>setTimeout(resolve,950));
+  if(token!==serial)return;
+ }
+ renderFighters(result.ph,result.eh);
+ setMsg('Clash!','May the best tiny hero win!');
+ if(result.ps)sound(result.ps);
+ if(result.es&&result.es!==result.ps)sound(result.es);
+ if(result.ps==='shield')$('p-fighter').classList.add('shield');
+ if(result.es==='shield')$('e-fighter').classList.add('shield');
+ await wait(300);
+ if(token!==serial)return;
+ const win=result.winner;
+ let msg,detail;
+ if(win==='draw'){
+  msg='It’s a tie!';
+  detail='No damage this round.';
+  sound('draw');
+ }else{
+  const pWon=win==='player';
+  const target=pWon?'e-fighter':'p-fighter';
+  renderFighters(result.ph,result.eh,pWon||!result.damage?'happy':'hurt',!pWon||!result.damage?'happy':'hurt');
+  $(pWon?'p-fighter':'e-fighter').classList.add(pWon?'attack-left':'attack-right');
+  if(result.damage)$(target).classList.add('hit');
+  floatDamage(target,result.damage?'−'+result.damage+' HP':'Immune');
+  msg=result.damage?pWon?(result.combo?'Triple trouble!':'Nice hit!'):'Ouch, little hero!':'Hit blocked!';
+  detail=(pWon?'You dealt ':'Rival dealt ')+result.damage+' damage.';
+  sound(result.damage?pWon?'hit':'hurt':'shield');
+  if((pWon?result.ps:result.es)==='trap')sound('trap');
+ }
+ if(result.reversed)detail+=' Rules reversed!';
+ if(result.ps==='heal')detail+=` You healed +${result.pHeal} HP.`;
+ if(result.es==='heal')detail+=` Rival healed +${result.eHeal} HP.`;
+ if(hasSkills)showSkillEffects(result);
+ state=result.state;
+ renderScore();
+ setMsg(msg,detail);
+ if(hasSkills)await new Promise(resolve=>setTimeout(resolve,1250));
+ else await wait(800);
+ if(token!==serial)return;
+ clearSkillCards();
+ $('p-fighter').className=$('e-fighter').className='fighter';
+ if(result.done){finish(win==='player');return}
+ state.round++;
+ skill=null;
+ selected=null;
+ busy=false;
+ revealing=false;
+ rivalReady=false;
+ commit();
+ if(online)send({type:'status',round:state.round});
+ renderScore();
+ renderControls();
+ renderFighters();
+ const suddenDeath=state.round===DOUBLE_DAMAGE_ROUND;
+ setMsg(suddenDeath?'Things are getting serious!':msg,suddenDeath?'Sudden death: base damage is doubled.':'Next round! Choose your tiny hero.');
+}
 function finish(won){busy=false;show('result');$('rematch-btn').classList.toggle('hidden',!online);$('rematch-btn').disabled=!socket||socket.readyState!==1;$('rematch-btn').innerHTML='Rematch <span>↻</span>';$('rematch-status').classList.toggle('hidden',!online);$('rematch-status').textContent=online?(rivalRematch?'Your friend wants a rematch!':socket?.readyState===1?'Play another duel in this room.':'Your friend disconnected.') :'';$('result-art').innerHTML=mascot(lastHero,won?'happy':'sad');$('result-title').textContent=won?'You win!':'Oh, pebbles!';$('result-subtitle').textContent=won?'A little hero with a very big heart. Well played!':'Even tiny heroes need another try sometimes.';$('result-stats').innerHTML=[[state.round,'Total rounds'],[state.stats.won,'Rounds won'],[state.stats.damage,'Damage dealt'],[state.stats.skills,'Skills used']].map(([n,l])=>`<div class="stat"><strong>${n}</strong>${l}</div>`).join('');try{const old=JSON.parse(localStorage.getItem('tc-stats')||'{"matches":0,"wins":0}');localStorage.setItem('tc-stats',JSON.stringify({matches:(old.matches||0)+1,wins:(old.wins||0)+(won?1:0)}))}catch{}if(!won)sound('lose');if(won){sound('win');if(!reduced())for(let i=0;i<22;i++){const n=document.createElement('i');n.className='confetti';n.style.cssText=`background:${['#f4c66a','#b6adcf','#f2a7a7','#8bc9a0'][i%4]};--x:${Math.round((Math.random()-.5)*380)}px;--y:${Math.round(50+Math.random()*300)}px;--r:${Math.round(Math.random()*540)}deg`; $('result-art').append(n)}}}
 function disconnect(){finishing=false;matchId=null;online=false;rivalReady=false;revealing=false;roomCode='';if(socket){const old=socket;socket=null;old.close()}$('room-indicator').classList.add('hidden');$('replay-btn').classList.remove('hidden');$('rematch-btn').classList.add('hidden');$('rematch-status').classList.add('hidden')}
 function send(data){if(socket?.readyState===1)socket.send(JSON.stringify({...data,matchId}))}

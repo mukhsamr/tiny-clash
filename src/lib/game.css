@@ -9,16 +9,75 @@
 /* Tiny Club account and rankings */
 .account-chip{font:600 13px Nunito,sans-serif;border:1.5px solid #c7b9d7;border-radius:999px;color:#655477;background:#f2edf9;padding:7px 12px;cursor:pointer;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.account-chip:disabled{opacity:.55;cursor:default}.tc .top-actions{align-items:center}.tc .modal{max-height:calc(100dvh - 32px);overflow:auto}.account-form{display:grid;gap:12px;text-align:left}.account-form label{display:grid;gap:5px;font-weight:800;font-size:13px}.account-form input{width:100%;box-sizing:border-box;border:1.5px solid #d8cdbd;border-radius:12px;padding:11px;background:#fffdf8;font:inherit;color:#403a36}.account-form input:focus{outline:2px solid #b6adcf;outline-offset:2px}.tc .tiny-note{font-size:12px;color:#857c72;line-height:1.5}.profile-mascot{width:76px;margin:auto}.profile-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:14px 0}.profile-stats div{background:#f2edf9;padding:10px 3px;border-radius:12px;display:grid;font-size:11px;color:#655477}.profile-stats strong{font:600 22px Fredoka,sans-serif}.history-list{display:grid;gap:6px;text-align:left;max-height:320px;overflow:auto}.history-row,.leader-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;background:#fffaf1;border:1px solid #e8dfd2;border-radius:12px;padding:9px;font-size:12px}.history-row div,.leader-row div{min-width:0;overflow-wrap:anywhere}.history-row small,.leader-row small{display:block;color:#857c72;font-size:11px}.leader-row>strong{text-align:right}.match-outcome{font-size:10px;font-weight:900;padding:5px;border-radius:7px}.match-outcome.won{background:#e2f2e6;color:#36734c}.match-outcome.lost{background:#fce5e2;color:#994d4d}.rank{font:600 17px Fredoka,sans-serif;width:26px;text-align:center;color:#857c72}.rank.podium{background:#f5dda4;border-radius:9px;color:#785923}.my-rank{border-color:#9d8cba;background:#f2edf9}.rematch-status{font-size:13px;color:#857c72;margin:6px 0}.tc .modal h3{font-family:Fredoka,sans-serif;font-weight:500;margin:14px 0 8px}.tc .modal .secondary-btn{margin-top:8px}.tc .account-form .primary{margin-top:4px}@media(max-width:420px){.account-chip{max-width:100px;padding:6px 8px}.tc .top-actions{gap:5px}.profile-stats strong{font-size:18px}}
 
-.tc .damage-status:not(:empty) {
-  width: fit-content;
-  max-width: 100%;
-  margin: 12px auto 0;
-  padding: 5px 12px;
-  border: 1px solid #dba073;
+.tc .arena.sudden-death {
+  color: #fff3e9;
+  background: radial-gradient(ellipse at 50% 68%, #684352 0%, #3c283a 64%, #302334 100%);
+  border-color: #a36f78;
+  box-shadow: 0 4px 0 #342635, inset 0 0 24px #2a1d2a80;
+}
+
+.tc .sudden-death .round,
+.tc .sudden-death .round strong,
+.tc .sudden-death .spark { color: #ffd38e; }
+.tc .sudden-death .score-label > span:last-child,
+.tc .sudden-death #battle-detail,
+.tc .sudden-death .versus { color: #efd4ce; }
+.tc .sudden-death .ground { border-color: #b5838b; }
+.tc .sudden-death .health-track,
+.tc .sudden-death .energy i:not(.on) {
+  background: #291e2d;
+  border-color: #9c7686;
+}
+.tc .sudden-death .status-row span,
+.tc .sudden-death .reveal-badge,
+.tc .sudden-death .clash-skill { color: var(--ink); }
+.tc .round .damage-multiplier {
+  align-self: center;
+  margin-top: 3px;
+  padding: 2px 6px;
   border-radius: 999px;
-  background: #ffe4cb;
-  color: #763c22;
-  font-size: 13px;
+  background: #ffd38e;
+  color: #422738;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+.tc .skill-reveal {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.tc .clash-skill {
+  display: grid;
+  align-content: start;
+  gap: 3px;
+  padding: 8px 10px;
+  border: 1.5px solid #b6adcf;
+  border-radius: 13px;
+  background: #f4eff9;
+  font-size: 12px;
+  line-height: 1.25;
+  animation: clash-skill-in 180ms ease-out both;
+}
+.tc .clash-skill-player { grid-column: 1; }
+.tc .clash-skill-enemy {
+  grid-column: 2;
+  border-color: #e2a7a0;
+  background: #fff0e9;
+}
+.tc .clash-skill small {
+  color: #6c576b;
   font-weight: 800;
-  text-align: center;
+}
+.tc .clash-skill strong { font-size: 14px; }
+.tc .clash-skill-effect:not(:empty) {
+  margin-top: 3px;
+  color: #663630;
+}
+@keyframes clash-skill-in {
+  from { opacity: 0; transform: translateY(6px) scale(.96); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc .clash-skill { animation: none; }
 }
