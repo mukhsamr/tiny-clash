@@ -1,9 +1,19 @@
 import { newGame, eligible, heroes, resolveRound } from '../src/lib/engine.js';
-export function createRoom(){return {players:[],states:[newGame(),newGame()],moves:[null,null],revealed:[false,false],started:false,done:false};}
+export function createRoom(){return {players:[],identities:[],matchId:crypto.randomUUID(),votes:[false,false],states:[newGame(),newGame()],moves:[null,null],revealed:[false,false],started:false,done:false};}
 export function applyMessage(room,i,m){
  const other=1-i, state=room.states[i], out=[];
  const emit=(to,data)=>out.push({to,data});
  const fail=message=>emit(i,{type:'error',message});
+ if(!m||m.matchId!==room.matchId){fail('That match is no longer active.');return out;}
+ if(m.type==='rematch'){
+  if(!room.started||!room.done){fail('Finish the duel first.');return out;}
+  room.votes[i]=true;
+  if(room.votes.every(Boolean)){
+   room.matchId=crypto.randomUUID();room.votes=[false,false];room.states=[newGame(),newGame()];room.moves=[null,null];room.revealed=[false,false];room.done=false;
+   for(let j=0;j<2;j++)emit(j,{type:'start',state:room.states[j],matchId:room.matchId,opponent:room.identities[1-j]?.username??'Guest'});
+  }else for(let j=0;j<2;j++)emit(j,{type:'rematch',matchId:room.matchId,you:room.votes[j],rival:room.votes[1-j]});
+  return out;
+ }
  if(!room.started||room.done){fail('This duel is not active.');return out;}
  if(!m||m.round!==state.round){fail('That round is no longer active.');return out;}
  if(m.type==='status'){emit(i,{type:'ready',round:state.round,ready:!!room.moves[other]});return out;}
@@ -19,6 +29,6 @@ export function applyMessage(room,i,m){
  if(!room.moves[other]){emit(other,{type:'ready',round:state.round,ready:true});return out;}
  const results=[resolveRound(room.states[0],room.moves[0],room.moves[1]),resolveRound(room.states[1],room.moves[1],room.moves[0])];
  room.done=results[0].done;
- for(let j=0;j<2;j++) {emit(j,{type:'result',result:results[j]});room.states[j]=structuredClone(results[j].state);if(!room.done)room.states[j].round++;}
+ for(let j=0;j<2;j++) {emit(j,{type:'result',matchId:room.matchId,result:results[j]});room.states[j]=structuredClone(results[j].state);if(!room.done)room.states[j].round++;}
  room.moves=[null,null];room.revealed=[false,false];return out;
 }

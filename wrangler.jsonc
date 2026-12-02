@@ -1,9 +1,68 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "tiny-clash",
-  "main": "worker/index.js",
-  "compatibility_date": "2025-09-01",
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GameRoom" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom"] }]
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "tiny-clash",
+	"main": "worker/index.js",
+	"compatibility_date": "2025-09-01",
+	"assets": {
+		"directory": "./public",
+		"binding": "ASSETS",
+		"run_worker_first": [
+			"/api/*"
+		]
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "ROOMS",
+				"class_name": "GameRoom"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"GameRoom"
+			]
+		}
+	],
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "tiny-clash-db",
+			"database_id": "f1376009-e6da-409f-84a7-6bf35c0ab029",
+			"migrations_dir": "migrations"
+		}
+	],
+	"ratelimits": [
+		{
+			"name": "AUTH_LIMIT",
+			"namespace_id": "874201",
+			"simple": {
+				"limit": 8,
+				"period": 60
+			}
+		},
+		{
+			"name": "ROOM_LIMIT",
+			"namespace_id": "874202",
+			"simple": {
+				"limit": 30,
+				"period": 60
+			}
+		},
+		{
+			"name": "API_LIMIT",
+			"namespace_id": "874203",
+			"simple": {
+				"limit": 60,
+				"period": 60
+			}
+		}
+	],
+	"triggers": {
+		"crons": [
+			"17 3 * * *"
+		]
+	}
 }

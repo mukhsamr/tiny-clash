@@ -1,6 +1,6 @@
 {
   "name": "tiny-clash",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,6 +21,6 @@
     "typescript": "^5.0.0",
     "tailwindcss": "^4.0.0",
     "@tailwindcss/vite": "^4.0.0",
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.36.0"
   }
 }

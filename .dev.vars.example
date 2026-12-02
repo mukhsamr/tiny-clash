@@ -1,0 +1,2 @@
+# LOCAL DEVELOPMENT ONLY — replace with a randomly generated secret.
+AUTH_PEPPER="5cd6741dee43e75391e866e3afff3fdbaaca67a81127d2b0a066f0f6eea2ec55"

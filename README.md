@@ -1,40 +1,53 @@
-# Tiny Clash v2 — Small heroes. Big battles.
+# Tiny Clash v3 — Tiny Duel Club
 
-## Play offline
-Open `tiny-clash.html` directly in a browser, and choose Solo battle. The game and Web Audio sound synthesis run locally. Fredoka and Nunito are fetched from Google Fonts when available; the UI falls back to system fonts without internet. The volume toggle is saved in LocalStorage. Sounds begin after a user interaction, per browser autoplay policies.
+Cute Rock/Paper/Scissors with skills, solo and real-time private rooms. v3 adds five-character rooms, two-party rematches, optional accounts, profiles, match history and a global leaderboard.
 
-## Deploy on Cloudflare Workers
-Requirements: Node.js 22+ or Bun, a Cloudflare account, and an authenticated Wrangler CLI.
+## Architecture
+- Worker Static Assets serve the generated frontend. Core UI, audio and SVG art are retained from v2.
+- One SQLite-backed Durable Object per room, WebSocket Hibernation, authoritative game rules, isolated match IDs. Room code is a cryptographically random five-character code (32-character alphabet); an active collision is rejected. Rooms expire after 30 minutes of inactivity; one disconnect ends the room. Rematch requires both players to confirm; resets HP, energy, rounds, skills, streaks and statistics without changing room code.
+- D1 stores users, hashed session tokens and completed online matches. Indexed history uses keyset pagination (20 per request), indexed leaderboard reads top 100. D1 is accessed at authentication, room admission, profile and finished matches, not on each combat turn. Both registered players: ranked (3 points per win, 0 per loss; ordered by points, wins, username). Registered vs guest: casual history and personal stats, no leaderboard points. Guest vs guest: not persisted. Solo remains offline and local; forfeits/disconnects do not count. No anti-boosting or public matchmaking yet.
+- SQLite outbox in the room is written atomically with match state; D1 insert is idempotent via unique match ID and SQL trigger updates stats only on first insert. Durable Object alarm retries failed persistence every 30 seconds. Cached public leaderboard is approximately 30 seconds stale per Cloudflare location.
+- Web Crypto password hashing (PBKDF2-SHA256 100,000 iterations + unique salt + server-side HMAC pepper). Use a stable high-entropy secret. HttpOnly SameSite=Lax cookies (Secure in HTTPS), hashed tokens, 30-day expiry, logout revocation, daily expiry cleanup, same-origin checks, native approximate per-location Rate Limiting bindings, WebSocket message throttling. Username/password only; no password recovery, email verification, or account deletion UI yet. No secret should be committed. Password hashing CPU cost needs production benchmarking; Workers Paid may be needed if auth exceeds Free CPU limits. Do not weaken password hashing to fit Free.
+
+## First-time setup (including upgrade from v2)
+Requires Bun, Wrangler 4.36+ and a Cloudflare account. No VPS, containers or external database.
 
 ```sh
 bun install
 bunx wrangler login
+bunx wrangler d1 create tiny-clash-db
+```
+
+Copy the returned database UUID into `wrangler.jsonc` (replace the all-zero `database_id`). If the command automatically adds a binding, keep only one binding named `DB` and retain `migrations_dir`. Commit the database UUID, not secrets. Keep the original Worker name and Durable Object migration `v1` when updating v2; the DO schema adds the outbox table automatically. Active v2 rooms are not compatible with v3 and will be closed. Rate limit namespace IDs in config must be unique within your Cloudflare account; change them if already used.
+
+Local development:
+
+```sh
+cp .dev.vars.example .dev.vars
+# Generate a random pepper (copy output into .dev.vars; keep it private)
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+bunx wrangler d1 migrations apply DB --local
 bun run dev
 ```
 
-Open the local URL printed by Wrangler in two browsers/tabs, create a room in one, and enter its code in the other.
+Use two separate browser profiles/private windows to play with two registered accounts (cookies are shared across regular tabs on one origin). Guest mode requires no login. The standalone `tiny-clash.html` only supports offline solo; all online features need the Worker.
+
+Production:
 
 ```sh
+bunx wrangler d1 migrations apply DB --remote
+bunx wrangler secret put AUTH_PEPPER
 bun run deploy
 ```
 
-Wrangler deploys the prebuilt static HTML assets plus the Worker and SQLite-backed GameRoom Durable Object. No database binding or container is necessary. A Workers Free plan supports SQLite-backed Durable Objects within its limits. `wrangler.jsonc` configures the migration and WebSocket route. Choose a custom domain in Workers & Pages if desired. The frontend and WebSocket must use the same origin.
+Enter a strong, randomly generated secret in Wrangler's prompt; use the same secret on all subsequent deployments. Changing it invalidates existing password hashes. Do not upload it to GitHub. On first deploy, if Wrangler cannot set a secret before the Worker exists, deploy the Worker then run `wrangler secret put AUTH_PEPPER` before accepting account registrations. Account endpoints fail closed if the secret is missing. Guest play remains available. For Cloudflare Workers Builds / Git integration: set production branch `main`, build command `bun run build`, deploy command `bunx wrangler deploy`. Provision D1, apply migrations and set the production secret before enabling account signup. No server container is needed. Keep `.dev.vars` out of Git.
 
-## Multiplayer
-- Play with a friend → Create room → share the eight-character room code.
-- Second player: Play with a friend → enter the code → Join room.
-- Each round is server-authoritative. The Worker sends only a ready flag until both moves are committed. Foresight can be activated only after a rival commits and must be used once revealed. Both players retain all eight skills.
-- HP, energy, trap, combo, sudden death, damage and match stats use the shared engine. Duplicate, stale and invalid moves are rejected.
-- One Durable Object per room, SQLite storage, WebSocket hibernation. Inactive rooms expire after 30 minutes. Rooms end on disconnect; reconnect, public matchmaking, accounts and rematch are not included. Create a new room for a new online duel.
-- Private invitation code, not account authentication. Public large-scale deployments would need additional abuse prevention/rate limiting.
-
-## Source layout
-- `src/lib/engine.js` — shared combat rules.
-- `src/lib/game.js`, `game.css`, `game-markup.html` — browser UI, sound, WebSocket client.
-- `worker/index.js` — Worker routing + Durable Object lifecycle.
-- `worker/room.js` — testable room protocol.
-- `scripts/build.mjs` — builds standalone HTML and `public/index.html` for Workers static assets.
-- `src/routes/+page.svelte` — optional SvelteKit integration retained from v1. `bun run dev:svelte` and `bun run build:svelte` are separate commands; the SvelteKit dev server alone does not provide the multiplayer endpoint. Main deployment uses the static HTML build to avoid adapter conflicts.
+## Files
+- `src/lib/engine.js` shared battle rules; `game.js`, `game.css`, `game-markup.html` browser UI.
+- `worker/index.js` router, DO lifecycle, outbox, scheduled session cleanup; `worker/room.js` match protocol; `worker/accounts.js` account and ranking API.
+- `migrations/0001_accounts.sql` tables, indexes, idempotent statistics trigger.
+- `scripts/build.mjs` generates `public/index.html` and `tiny-clash.html` (ignored by Git).
+- `src/routes/+page.svelte` optional existing SvelteKit 5 integration. Production uses the v2 static HTML build; SvelteKit dev alone does not run the Worker APIs.
 
 ## Tests
-`bun run test` (or `npm test`) runs five Node test cases covering secret moves, mirrored damage, stale/duplicate/invalid moves, energy, foresight and shield/trap. Browser solo flow tested using Chromium with inline HTML. Google Fonts were blocked in the test environment, so actual font rendering and sound playback by ear have not been verified. Live Durable Object/WebSocket deployment and SvelteKit build were not tested; Wrangler credentials and runtime were unavailable.
+`bun run test` / `npm test` (Node 22+ for `node:sqlite`) checks game rules, rematch, password hashing, auth/session behavior, real SQLite schema, idempotent statistics, rankings and keyset pagination. The tests use Node SQLite with a D1-shaped adapter, not a live D1 binding. `bun run build` generates the deployable HTML. Cloudflare live deployment, Wrangler integration, load testing and SvelteKit compilation have not been verified in this environment. Rate limiting is approximate; public competitive deployment needs stronger anti-boosting/account-abuse controls. Font files still use Google Fonts and system fallback; no external backend service is required.
