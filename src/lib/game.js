@@ -1,4 +1,5 @@
 import { HEROES, SKILLS, heroes, universal, newGame, eligible, enemyMove, resolveRound, DOUBLE_DAMAGE_ROUND } from './engine.js';
+import {initTournament} from './tournament.js';
 export { HEROES, SKILLS, newGame, eligible, enemyMove, resolveRound } from './engine.js';
 const outline='#403a36';
 function face(x,y,mood='happy',scale=1){const eyes=mood==='hurt'?`<path d="M-15 -4l7 4-7 4M15 -4l-7 4 7 4" fill="none" stroke="${outline}" stroke-width="2.8" stroke-linecap="round"/>`:`<ellipse class="eye" cx="-12" cy="0" rx="3.6" ry="5.2" fill="${outline}"/><ellipse class="eye" cx="12" cy="0" rx="3.6" ry="5.2" fill="${outline}"/><circle cx="-11" cy="-1.8" r="1.15" fill="white"/><circle cx="13" cy="-1.8" r="1.15" fill="white"/>`;const mouth=mood==='hurt'?'<path d="M-4 12Q0 7 4 12"/>':mood==='sad'?'<path d="M-5 12Q0 6 5 12"/>':'<path d="M-5 9Q0 15 5 9"/>';return `<g transform="translate(${x} ${y}) scale(${scale})">${eyes}<ellipse cx="-22" cy="8" rx="6" ry="3.2" fill="#e99d9e" opacity=".8"/><ellipse cx="22" cy="8" rx="6" ry="3.2" fill="#e99d9e" opacity=".8"/><g fill="none" stroke="${outline}" stroke-width="2.3" stroke-linecap="round">${mouth}</g></g>`}
@@ -10,18 +11,20 @@ return `<svg class="mascot ${hero==='mystery'?'mystery':''}" viewBox="0 0 122 12
 export function initGame(root){const $=id=>root.querySelector('#'+id);const all=q=>root.querySelectorAll(q);let state=newGame(),selected=null,skill=null,committed=null,busy=false,view='menu',serial=0,dialog=null,lastHero='rock',audio=null,online=false,socket=null,roomCode='',roomWaiting=false,rivalReady=false,finishing=false,matchId=null,opponent='Guest',rivalRematch=false,rematchRequested=false,duelSummary=null,user=null,accountBusy=false,accountEpoch=0,profileCursor=null;const soloHistory=[];let muted=false;try{muted=localStorage.getItem('tc-muted')==='true'}catch{};const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;const wait=ms=>new Promise(r=>setTimeout(r,reduced()?Math.min(ms,40):ms));
 function sound(kind){if(muted)return;try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();const t=audio.currentTime;function note(f,to,at,d=.16,amp=.075,type='sine'){const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(f,t+at);o.frequency.exponentialRampToValueAtTime(to,t+at+d);g.gain.setValueAtTime(.001,t+at);g.gain.linearRampToValueAtTime(amp,t+at+.008);g.gain.exponentialRampToValueAtTime(.001,t+at+d);o.connect(g).connect(audio.destination);o.start(t+at);o.stop(t+at+d+.01)}function noise(at,d,amp){const buf=audio.createBuffer(1,Math.ceil(audio.sampleRate*d),audio.sampleRate),data=buf.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length);const n=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();n.buffer=buf;f.type='lowpass';f.frequency.value=1400;g.gain.value=amp;n.connect(f).connect(g).connect(audio.destination);n.start(t+at)}switch(kind){case 'hit':noise(0,.1,.13);note(220,70,0,.16,.13,'triangle');note(400,125,.035,.10,.055);break;case 'hurt':noise(0,.15,.18);note(145,48,0,.22,.14,'triangle');note(380,190,.08,.16,.06);break;case 'shield':note(900,380,0,.18,.09,'triangle');note(1200,700,.05,.22,.04);break;case 'slash':noise(0,.09,.10);noise(.13,.09,.10);note(900,220,0,.1,.08);note(1100,300,.13,.1,.08);break;case 'trap':note(310,160,0,.13,.08);note(260,130,.09,.15,.08,'triangle');break;case 'heal':[523,659,784,1047].forEach((f,i)=>note(f,f*1.02,i*.075,.23,.06));break;case 'rematch':note(587,660,0,.12);note(784,880,.13,.2);break;case 'sudden-death':note(185,82,0,.42,.10,'triangle');note(294,294,.19,.23,.055);note(440,440,.34,.27,.06);break;case 'reverse':note(440,880,0,.15);note(880,440,.12,.17);break;case 'gamble':for(let i=0;i<5;i++)note(300+i*100,200+i*100,i*.045,.06,.05,'triangle');break;case 'mimic':note(430,570,0,.13);note(570,430,.13,.13);break;case 'win':[523,659,784,1047].forEach((f,i)=>note(f,f,i*.11,.32,.075));break;case 'lose':note(392,330,0,.19);note(330,196,.17,.28);break;case 'draw':note(330,350,0,.13);note(350,330,.12,.13);break;default:note(530,720,0,.075,.04);}}catch{}}
 function soundUI(){const b=root.querySelector('[data-action=sound]');b.textContent=muted?'♪̸':'♪';b.setAttribute('aria-pressed',String(!muted));b.title=muted?'Sound off':'Sound on'}
-function show(name){view=name;$('account-chip').disabled=name==='battle'||(name==='result'&&online);['menu','battle','result'].forEach(id=>$(id).classList.toggle('hidden',id!==name))}
+function show(name){view=name;$('account-chip').disabled=name==='battle'||(name==='result'&&online);['menu','battle','result','tournament'].forEach(id=>$(id).classList.toggle('hidden',id!==name))}
 function close(){dialog=null;$('dialog').classList.add('hidden')}
 function open(type){dialog=type;$('dialog').classList.remove('hidden');$('dialog-body').innerHTML=type==='help'?`<h2 id="dialog-title">How to play</h2><p>Three little heroes. One clever duel.</p><ul><li>Rock beats Scissors, Scissors beats Paper, and Paper beats Rock.</li><li>Win a round to deal 20 damage. Both fighters start at 100 HP.</li><li>Gain 1 energy each round (maximum 5). Pick one special or universal skill before clashing.</li><li>In solo battles, the rival starts with 1 energy and gains 1 bonus energy at the start of every third round.</li><li>Three wins in a row add 10 damage. From round 11, base damage doubles.</li><li>First to reach zero HP loses.</li></ul><button class="primary" data-action="close">Got it!</button>`:`<h2 id="dialog-title">A little breather.</h2><p>Your tiny heroes can wait a moment.</p><button class="primary" data-action="close">Resume duel</button><button class="text-btn" data-action="home">Leave to main menu</button>`;root.querySelector('.modal .close').focus()}
 function commit(){committed=online?null:enemyMove(state,Math.random,soloHistory)}
 function setMsg(a,b){$('battle-message').textContent=a;$('battle-detail').textContent=b}
-function renderScore(){for(const [prefix,s] of [['p',state.player],['e',state.enemy]]){$(prefix+'-health').style.width=s.hp+'%';$(prefix+'-health-text').textContent=s.hp+'/100';$(prefix+'-energy').innerHTML=Array.from({length:5},(_,i)=>`<i class="${i<s.energy?'on':''}"></i>`).join('');$(prefix+'-energy').setAttribute('aria-label',`${s.energy} of 5 energy`)}$('round-number').textContent=String(state.round).padStart(2,'0');$('energy-label').textContent=state.player.energy+' / 5 energy';const suddenDeath=state.round>=DOUBLE_DAMAGE_ROUND;$('battle-arena').classList.toggle('sudden-death',suddenDeath);$('damage-multiplier').classList.toggle('hidden',!suddenDeath);let tags=[];if(state.player.locked)tags.push('Your skills locked');if(state.enemy.locked)tags.push('Rival skills locked');if(state.player.streak)tags.push('Your streak: '+state.player.streak+'/3');$('status-row').innerHTML=tags.map(t=>`<span>${t}</span>`).join('')}
+function renderScore(score=state,names=['YOU','RIVAL']){
+ $('p-score-name').textContent=names[0];
+ $('e-score-name').textContent=names[1];for(const [prefix,s] of [['p',score.player],['e',score.enemy]]){$(prefix+'-health').style.width=s.hp+'%';$(prefix+'-health-text').textContent=s.hp+'/100';$(prefix+'-energy').innerHTML=Array.from({length:5},(_,i)=>`<i class="${i<s.energy?'on':''}"></i>`).join('');$(prefix+'-energy').setAttribute('aria-label',`${s.energy} of 5 energy`)}$('round-number').textContent=String(score.round).padStart(2,'0');$('energy-label').textContent=score.player.energy+' / 5 energy';const suddenDeath=score.round>=DOUBLE_DAMAGE_ROUND;$('battle-arena').classList.toggle('sudden-death',suddenDeath);$('damage-multiplier').classList.toggle('hidden',!suddenDeath);let tags=[];if(score.player.locked)tags.push(names[0]+' skills locked');if(score.enemy.locked)tags.push(names[1]+' skills locked');if(score.player.streak)tags.push(names[0]+' streak: '+score.player.streak+'/3');$('status-row').innerHTML=tags.map(t=>`<span>${t}</span>`).join('')}
 function renderFighters(ph=selected,eh=null,pm='happy',em='happy'){$('p-fighter').innerHTML=mascot(ph||'mystery',pm);$('e-fighter').innerHTML=mascot(eh||'mystery',em)}
 function renderControls(){$('choices').innerHTML=heroes.map((h,i)=>`<button class="choice ${h===selected?'selected':''}" style="--tint:${HEROES[h].tint}" data-hero="${h}" aria-pressed="${h===selected}" ${busy?'disabled':''}>${mascot(h)}<div><strong>${HEROES[h].name}</strong><small>${HEROES[h].type} · ${i+1}</small></div></button>`).join('');const options=[selected?HEROES[selected].skill:'special',...universal];$('skills').innerHTML=options.map(k=>{const sk=SKILLS[k]||{name:'Hero skill',icon:'✦',cost:0,desc:'Pick a hero to unlock its special ability.'};const cooldown=k==='mimic'?state.player.mimicCooldown:0;const ready=cooldown?`Ready in ${cooldown} round${cooldown===1?'':'s'}`:'';const disabled=busy||k==='special'||!eligible(state.player,selected,k);return `<button class="skill ${skill===k?'selected':''}" data-skill="${k}" title="${ready||sk.desc}" aria-label="${sk.name}, ${sk.cost||'no'} energy. ${ready||sk.desc}" aria-pressed="${skill===k}" ${disabled?'disabled':''}><span class="skill-icon">${sk.icon}</span><strong>${sk.name}</strong><small>${ready||(sk.cost?'ϟ '+sk.cost:'—')}</small></button>`}).join('');$('skill-detail').textContent=skill?SKILLS[skill].desc:state.player.locked?'Paper Trap! You cannot use a skill this round.':state.player.energy===0?'Skills unlock as you earn energy each round.':'Choose one skill, or save your energy for later.';$('clash').disabled=busy||!selected;$('clash').innerHTML=busy?(online?'Waiting / clashing… <span>✦</span>':'Clashing… <span>✦</span>'):'Clash! <span>↗</span>'}
 function choose(h){if(busy||view!=='battle')return;selected=h;if(skill&&!eligible(state.player,h,skill))skill=null;lastHero=h;sound('pick');renderFighters();renderControls();setMsg('Ready to clash?','Pick a skill or go straight into battle.')}
 function chooseSkill(k){if(busy||view!=='battle'||!eligible(state.player,selected,k)||!SKILLS[k])return;skill=skill===k?null:k;sound('pick');renderFighters();renderControls();}
 function start(network=false){if(!network)disconnect();finishing=false;rivalReady=false;rivalRematch=false;rematchRequested=false;duelSummary=null;serial++;state=newGame();if(!network)state.enemy.energy=1;soloHistory.length=0;selected=null;skill=null;busy=false;lastHero='rock';commit();close();show('battle');renderScore();renderFighters();renderControls();setMsg('Choose your tiny hero!','Your rival is waiting for your move.');$('p-fighter').className=$('e-fighter').className='fighter';clearSkillCards();$('skill-history').classList.add('hidden');$('skill-history').open=false;$('skill-history-items').replaceChildren();sound('pick')}
-function home(){disconnect();serial++;busy=false;clearSkillCards();close();show('menu')}
+function home(){tournament.stop();disconnect();serial++;busy=false;clearSkillCards();close();show('menu')}
 function floatDamage(target,txt){const n=document.createElement('div');n.className='float-dmg';n.textContent=txt;$(target).append(n)}
 async function clash(){if(busy||!selected||view!=='battle'||dialog)return;busy=true;if(online){renderControls();setMsg('Move locked!','Waiting for your friend to clash…');send({type:'move',round:state.round,hero:selected,skill});return}return animateRound(resolveRound(state,{hero:selected,skill},committed))}
 function skillArtwork(key){
@@ -52,12 +55,15 @@ function clearSkillCards(){
  row.classList.remove('leaving');
  row.replaceChildren();
 }
-function revealSkillCards(result){
+function dismissSkillCards(){
+ $('skill-reveal').classList.add('leaving');
+}
+function revealSkillCards(result,names=['You','Rival']){
  const row=$('skill-reveal');
- row.innerHTML=[[result.ps,'You','player'],[result.es,'Rival','enemy']].map(([key,label,side])=>{
+ row.innerHTML=[[result.ps,names[0],'player'],[result.es,names[1],'enemy']].map(([key,label,side])=>{
   if(!key)return '';
   const {name,desc}=SKILLS[key];
-  return `<div class="clash-skill clash-skill-${side}"><small>${label}</small>${skillArtwork(key)}<strong>${name}</strong><span>${desc}</span><b class="clash-skill-effect"></b></div>`;
+  return `<div class="clash-skill clash-skill-${side}"><small>${esc(label)}</small>${skillArtwork(key)}<strong>${name}</strong><span>${desc}</span><b class="clash-skill-effect"></b></div>`;
  }).join('');
  row.classList.remove('hidden');
 }
@@ -105,6 +111,47 @@ function updateSkillHistory(result){
  }
  $('skill-history').classList.remove('hidden');
 }
+function renderRoundImpact(result){
+ if(result.winner!=='draw'){
+  const pWon=result.winner==='player';
+  const target=pWon?'e-fighter':'p-fighter';
+  renderFighters(result.ph,result.eh,pWon||!result.damage?'happy':'hurt',!pWon||!result.damage?'happy':'hurt');
+  $(pWon?'p-fighter':'e-fighter').classList.add(pWon?'attack-left':'attack-right');
+  if(result.damage)$(target).classList.add('hit');
+  floatDamage(target,result.damage?'−'+result.damage+' HP':'Immune');
+  const hit=result.damageBreakdown;
+  const multiplier=(hit?.attackMultiplier??1)*(hit?.defenseMultiplier??1);
+  if(result.damage&&(result.combo||multiplier>1)){
+   const labels=[];
+   if(result.combo)labels.push('Critical +10');
+   if(multiplier>1)labels.push('\u00d7'+multiplier+' damage');
+   showFighterEffect(target,'impact',labels.join(' \u00b7 '));
+  }
+ }
+ if(result.pHeal)showFighterEffect('p-fighter','heal',`+${result.pHeal} HP`);
+ if(result.eHeal)showFighterEffect('e-fighter','heal',`+${result.eHeal} HP`);
+}
+const arena=$('battle-arena');
+const arenaHome=document.createComment('battle arena');
+arena.before(arenaHome);
+function restoreArena(){
+ if(arena.previousSibling!==arenaHome)arenaHome.after(arena);
+}
+function renderCupArena(slot,{score,names,shown,result,phase,message,detail}){
+ if(arena.parentElement!==slot)slot.append(arena);
+ renderScore(score,names);
+ setMsg(message,detail);
+ $('p-fighter').className=$('e-fighter').className='fighter';
+ $('skill-history').classList.add('hidden');
+ clearSkillCards();
+ renderFighters(...shown);
+ if(phase==='reveal'&&(result.ps||result.es))revealSkillCards(result,names);
+ if(phase==='impact'){
+  if(result.ps==='shield')$('p-fighter').classList.add('shield');
+  if(result.es==='shield')$('e-fighter').classList.add('shield');
+  renderRoundImpact(result);
+ }
+}
 async function animateRound(result){
  busy=true;
  const token=++serial;
@@ -122,7 +169,7 @@ async function animateRound(result){
   await new Promise(resolve=>setTimeout(resolve,950));
   if(token!==serial)return;
   if(!reduced()){
-   $('skill-reveal').classList.add('leaving');
+   dismissSkillCards();
    await wait(160);
    if(token!==serial)return;
   }
@@ -144,26 +191,13 @@ async function animateRound(result){
   sound('draw');
  }else{
   const pWon=win==='player';
-  const target=pWon?'e-fighter':'p-fighter';
-  renderFighters(result.ph,result.eh,pWon||!result.damage?'happy':'hurt',!pWon||!result.damage?'happy':'hurt');
-  $(pWon?'p-fighter':'e-fighter').classList.add(pWon?'attack-left':'attack-right');
-  if(result.damage)$(target).classList.add('hit');
-  floatDamage(target,result.damage?'−'+result.damage+' HP':'Immune');
-  const hit=result.damageBreakdown;
-  const multiplier=(hit?.attackMultiplier??1)*(hit?.defenseMultiplier??1);
-  if(result.damage&&(result.combo||multiplier>1)){
-   const labels=[];
-   if(result.combo)labels.push('Critical +10');
-   if(multiplier>1)labels.push('\u00d7'+multiplier+' damage');
-   showFighterEffect(target,'impact',labels.join(' \u00b7 '));
-  }
+  renderRoundImpact(result);
   msg=result.damage?pWon?(result.combo?'Triple trouble!':'Nice hit!'):'Ouch, little hero!':'Hit blocked!';
   detail=(pWon?'You dealt ':'Rival dealt ')+result.damage+' damage.';
   sound(result.damage?pWon?'hit':'hurt':'shield');
   if((pWon?result.ps:result.es)==='trap')sound('trap');
  }
- if(result.pHeal)showFighterEffect('p-fighter','heal',`+${result.pHeal} HP`);
- if(result.eHeal)showFighterEffect('e-fighter','heal',`+${result.eHeal} HP`);
+ if(win==='draw')renderRoundImpact(result);
  if(result.reversed)detail+=' Rules reversed!';
  if(result.ps==='heal')detail+=` You healed +${result.pHeal} HP.`;
  if(result.es==='heal')detail+=` Rival healed +${result.eHeal} HP.`;
@@ -267,7 +301,7 @@ function connectRoom(create){if(!['http:','https:'].includes(location.protocol))
   if(incoming)sound('rematch');
  }
  }else if(m.type==='result'&&m.matchId===matchId&&m.result.state.round===state.round){finishing=m.result.done;close();await animateRound(m.result)}else if(m.type==='error'){const msg=m.message;if(view==='battle'&&online){busy=false;renderControls();setMsg('Oops!',msg)}else if(view==='result'&&online){rematchRequested=false;renderRematch();$('rematch-status').textContent=msg;}else if($('room-message'))$('room-message').textContent=msg}else if(m.type==='left'){if(!online)return;if(view==='result'||finishing){$('rematch-btn').disabled=true;$('rematch-status').textContent='Your friend left the room.';}else{home();multiplayer();$('room-message').textContent='Your friend left the room.'}}};ws.onerror=()=>{if(socket===ws&&$('room-message'))$('room-message').textContent='Cannot connect. Start the Cloudflare Worker first.'};ws.onclose=()=>{if(socket!==ws)return;socket=null;if(online&&(view==='result'||finishing)){$('rematch-btn').disabled=true;$('rematch-status').textContent='Your friend disconnected.';}if(online&&view!=='result'&&!finishing){home();multiplayer();$('room-message').textContent='Connection closed. Join or create a new room.'}else if(!online&&$('room-message'))$('room-message').textContent=$('room-message').textContent==='Connecting…'?'Could not connect to room.':$('room-message').textContent};}
-function click(e){const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;if(b.dataset.hero)return choose(b.dataset.hero);if(b.dataset.skill)return chooseSkill(b.dataset.skill);switch(b.dataset.action){case 'start':start();break;case 'rematch':if(online&&socket?.readyState===1&&view==='result'){rematchRequested=true;renderRematch();send({type:'rematch'});}break;case 'share-result':shareDuel();break;case 'account':if(view==='menu'||(view==='result'&&!online))showAccount();break;case 'leaderboard':showLeaderboard();break;case 'login-form':authForm(false);break;case 'register-form':authForm(true);break;case 'logout':logout();break;case 'history-more':loadProfile(true);break;case 'profile':loadProfile();break;case 'online':multiplayer();break;case 'create-room':connectRoom(true);break;case 'join-room':connectRoom(false);break;case 'copy-room':navigator.clipboard?.writeText(roomCode).then(()=>{if($('room-message'))$('room-message').textContent='Room code copied!'}).catch(()=>{});break;case 'home':home();break;case 'help':open('help');break;case 'pause':if(!busy){if(online){open('pause');$('dialog-body').querySelector('p').textContent='Online battles cannot be paused for your friend.'}else open('pause')};break;case 'leave-room':disconnect();multiplayer();break;case 'close':close();break;case 'sound':muted=!muted;try{localStorage.setItem('tc-muted',String(muted))}catch{}soundUI();sound('pick');break;case 'clash':clash();break;}}
+function click(e){const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;if(b.dataset.hero)return choose(b.dataset.hero);if(b.dataset.skill)return chooseSkill(b.dataset.skill);switch(b.dataset.action){case 'start':start();break;case 'rematch':if(online&&socket?.readyState===1&&view==='result'){rematchRequested=true;renderRematch();send({type:'rematch'});}break;case 'share-result':shareDuel();break;case 'account':if(view==='menu'||(view==='result'&&!online))showAccount();break;case 'leaderboard':showLeaderboard();break;case 'login-form':authForm(false);break;case 'register-form':authForm(true);break;case 'logout':logout();break;case 'history-more':loadProfile(true);break;case 'profile':loadProfile();break;case 'online':multiplayer();break;case 'tournament':disconnect();close();tournament.open();break;case 'create-room':connectRoom(true);break;case 'join-room':connectRoom(false);break;case 'copy-room':navigator.clipboard?.writeText(roomCode).then(()=>{if($('room-message'))$('room-message').textContent='Room code copied!'}).catch(()=>{});break;case 'home':home();break;case 'help':open('help');break;case 'pause':if(!busy){if(online){open('pause');$('dialog-body').querySelector('p').textContent='Online battles cannot be paused for your friend.'}else open('pause')};break;case 'leave-room':disconnect();multiplayer();break;case 'close':close();break;case 'sound':muted=!muted;try{localStorage.setItem('tc-muted',String(muted))}catch{}soundUI();sound('pick');break;case 'clash':clash();break;}}
 function key(e){if(e.key==='Escape'&&dialog){close();return}if(dialog||view!=='battle'||busy||e.ctrlKey||e.metaKey||e.altKey)return;if(['1','2','3'].includes(e.key)){e.preventDefault();choose(heroes[Number(e.key)-1])}else if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();clash()}}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const deployed=()=>location.protocol==='https:'||location.protocol==='http:';
@@ -281,5 +315,6 @@ async function logout(){if(accountBusy)return;accountBusy=true;try{await api('au
 function historyRows(rows){return rows.map(r=>`<div class="history-row"><span class="match-outcome ${r.won?'won':'lost'}">${r.won?'WIN':'LOSS'}</span><div><strong>vs. ${esc(r.opponent)}</strong><small>${new Date(r.ended_at).toLocaleDateString()} · ${r.rounds} rounds · ${r.ranked?'Ranked':'Casual'}</small></div><span>${r.damage} dmg</span></div>`).join('')}
 async function loadProfile(more=false){if(!user)return showAccount();const epoch=more?accountEpoch:accountDialog('<h2 id="dialog-title">Your little profile</h2><p>Loading your adventures…</p>');if(more&&!profileCursor)return;const btn=$('history-more');if(btn)btn.disabled=true;try{const data=await api('profile'+(more?'?before='+encodeURIComponent(profileCursor):''));if(!current(epoch))return;profileCursor=data.next;if(more){$('history-list').insertAdjacentHTML('beforeend',historyRows(data.history));$('history-more').classList.toggle('hidden',!profileCursor);$('history-more').disabled=false;return;}const p=data.profile;$('dialog-body').innerHTML=`<div class="eyebrow">YOUR LITTLE PROFILE</div><div class="profile-mascot">${mascot('rock')}</div><h2 id="dialog-title">${esc(p.username)}</h2><p class="tiny-note">Member since ${new Date(p.created_at).toLocaleDateString()}</p><div class="profile-stats"><div><strong>${p.played}</strong>Duels</div><div><strong>${p.wins}</strong>Wins</div><div><strong>${p.played?Math.round(100*p.wins/p.played):0}%</strong>Win rate</div><div><strong>${p.points}</strong>Points</div></div><h3>Match history</h3><div id="history-list" class="history-list">${data.history.length?historyRows(data.history):'<p class="tiny-note">No completed online duels yet.</p>'}</div><button id="history-more" class="secondary-btn ${profileCursor?'':'hidden'}" data-action="history-more">More matches</button><p class="tiny-note">Solo and abandoned duels are not saved. Ranked wins earn 3 points.</p><button class="text-btn" data-action="leaderboard">Global leaderboard ☆</button><button class="text-btn" data-action="logout">Sign out</button><p id="account-message" role="status" class="tiny-note"></p>`;}catch(e){if(current(epoch)){if(more){if(btn)btn.disabled=false;$('account-message').textContent=e.message;}else $('dialog-body').innerHTML=`<h2 id="dialog-title">Oops, little hero!</h2><p>${esc(e.message)}</p><button class="secondary-btn" data-action="logout">Sign out</button><p id="account-message" role="status"></p>`;}}}
 async function showLeaderboard(){const epoch=accountDialog('<div class="eyebrow">GLOBAL RANKINGS</div><h2 id="dialog-title">Tiny champions!</h2><p>Loading leaderboard…</p>');try{const {players}=await api('leaderboard');if(!current(epoch))return;$('dialog-body').innerHTML=`<div class="eyebrow">GLOBAL RANKINGS</div><h2 id="dialog-title">Tiny champions!</h2><p>Top 100 · 3 points per ranked win · Both players must have accounts.</p><div class="history-list">${players.length?players.map((p,i)=>`<div class="leader-row ${user?.username===p.username?'my-rank':''}"><span class="rank ${i<3?'podium':''}">${i+1}</span><div><strong>${esc(p.username)}</strong><small>${p.wins} wins / ${p.played} ranked</small></div><strong>${p.points} <small>pts</small></strong></div>`).join(''):'<p>No ranked players yet. The first tiny champion awaits!</p>'}</div><p class="tiny-note">Rankings refresh approximately every 30 seconds.</p><button class="secondary-btn" data-action="${user?'profile':'account'}">${user?'My profile':'Join the club'}</button>`;}catch(e){if(current(epoch))$('dialog-body').innerHTML=`<h2 id="dialog-title">Leaderboard unavailable</h2><p>${esc(e.message)}</p>`;}}
+const tournament=initTournament(root,{show,mascot,sound,esc,renderCupArena,restoreArena,dismissSkillCards});
 if(deployed())api('me').then(d=>{if(!accountBusy&&!user){user=d.user;updateAccount();}}).catch(()=>{});
-$('hero-mascots').innerHTML=['paper','rock','scissors'].map(h=>mascot(h)).join('');soundUI();root.addEventListener('click',click);document.addEventListener('keydown',key);return()=>{disconnect();serial++;root.removeEventListener('click',click);document.removeEventListener('keydown',key)}}
+$('hero-mascots').innerHTML=['paper','rock','scissors'].map(h=>mascot(h)).join('');soundUI();root.addEventListener('click',click);document.addEventListener('keydown',key);return()=>{tournament.destroy();disconnect();serial++;root.removeEventListener('click',click);document.removeEventListener('keydown',key)}}

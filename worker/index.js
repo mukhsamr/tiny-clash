@@ -1,11 +1,26 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createRoom, applyMessage } from './room.js';
 import { accountApi, identity, limited, json, recordMatch } from './accounts.js';
+export {TournamentRoom} from './tournament.js';
 const TTL=30*60*1000;
 export default {
  async fetch(request,env,ctx){
   const url=new URL(request.url), match=url.pathname.match(/^\/api\/room\/([A-HJ-NP-Z2-9]{5})$/);
+  const cup=url.pathname.match(/^\/api\/tournament\/([A-HJ-NP-Z2-9]{8})(\/result)?$/);
   try{
+   if(cup){
+    if(!await limited(env,'ROOM_LIMIT',request.headers.get('CF-Connecting-IP')||'local'))return json({error:'Too many tournament requests.'},429);
+    if(cup[2]){
+     if(request.method!=='GET')return new Response(null,{status:405});
+     const row=await env.DB.prepare('SELECT summary FROM tournaments WHERE code=?').bind(cup[1]).first();
+     return row?json({cup:JSON.parse(row.summary)}):json({error:'Tournament result not found.'},404);
+    }
+    if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return new Response('WebSocket required',{status:426});
+    if(request.headers.get('Origin')!==url.origin)return new Response('Forbidden origin',{status:403});
+    const headers=new Headers(request.headers);
+    headers.set('X-TC-Identity',JSON.stringify(await identity(request,env)));
+    return await env.TOURNAMENTS.get(env.TOURNAMENTS.idFromName(cup[1])).fetch(new Request(request,{headers}));
+   }
    if(match){if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return new Response('WebSocket required',{status:426});
     if(request.headers.get('Origin')!==url.origin)return new Response('Forbidden origin',{status:403});
     if(!await limited(env,'ROOM_LIMIT',request.headers.get('CF-Connecting-IP')||'local'))return new Response('Too many room requests',{status:429});

@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS tournaments (
+ code TEXT PRIMARY KEY,
+ ended_at INTEGER NOT NULL,
+ summary TEXT NOT NULL
+);

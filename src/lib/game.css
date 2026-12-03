@@ -269,3 +269,154 @@
 @media (prefers-reduced-motion: reduce) {
   .tc #rematch-btn.rematch-invite { animation: none; }
 }
+
+.tc #tournament {
+  --cup-section-gap: clamp(18px, 4vw, 30px);
+  --cup-content-gap: clamp(12px, 2.5vw, 18px);
+  --cup-panel-padding: clamp(16px, 3.5vw, 26px);
+  padding: clamp(22px, 5vw, 38px) 0;
+}
+.tc #tournament .battle-heading { margin-bottom: var(--cup-section-gap); }
+.tc #cup-body { display: grid; gap: var(--cup-section-gap); }
+.tc .cup-lobby { display: grid; gap: var(--cup-content-gap); }
+.tc #tournament h3 { margin: 0; font: 600 21px/1.15 Fredoka, Nunito, sans-serif; }
+.tc .cup-welcome { display: grid; justify-items: center; }
+.tc .cup-welcome .hero-mascots { height: clamp(95px, 24vw, 145px); margin: 0 auto var(--cup-content-gap); }
+.tc .cup-entry, .tc .cup-lobby, .tc .cup-bracket-panel, .tc .cup-stats {
+  border: 1.5px solid #dcd0ba;
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: 0 4px 0 #e7ddca;
+  padding: var(--cup-panel-padding);
+}
+.tc .cup-entry { display: grid; gap: var(--cup-content-gap); width: min(100%, 380px); }
+.tc .cup-entry label { display: grid; gap: 6px; font-weight: 800; }
+.tc .cup-entry :is(input,select) {
+  font: inherit;
+  color: var(--ink);
+  background: var(--cream);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.tc .cup-entry input { text-transform: uppercase; }
+.tc .cup-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; margin: 0; }
+.tc .cup-actions .secondary-btn { font-size: 13px; }
+.tc .cup-actions .text-btn { margin: 0; }
+.tc .cup-actions :disabled { opacity: .5; }
+.tc .cup-room { display: grid; padding: 6px 12px; border: 1px dashed #b6a4cb; border-radius: 10px; background: #f2edf9; }
+.tc .cup-room span { color: #685779; font-size: 10px; font-weight: 800; }
+.tc .cup-room strong { font: 600 18px/1.1 Fredoka, Nunito, sans-serif; letter-spacing: 1px; }
+.tc .cup-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 115px), 1fr));
+  gap: var(--cup-content-gap);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.tc .cup-slot {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 12px 8px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  border: 1.5px solid #cdbedc;
+  border-radius: 14px;
+  background: #f3edf8;
+  box-shadow: 0 3px 0 #e4d8eb;
+}
+.tc .cup-slot:nth-child(even) { background: #fff0dd; border-color: #dfc4a3; box-shadow: 0 3px 0 #ecdfc9; }
+.tc .cup-slot.cup-slot-open { background: #fffaf1; border: 1px dashed #d9c7af; box-shadow: none; }
+.tc .cup-slot .mascot { width: 52px; }
+.tc .cup-slot small { color: #685779; font-size: 11px; }
+.tc .cup-bracket-panel, .tc .cup-stats { display: grid; gap: var(--cup-content-gap); min-width: 0; }
+.tc .cup-bracket {
+  --cup-gap: 26px;
+  display: grid;
+  grid-template-columns: repeat(var(--cup-rounds), minmax(132px, 1fr));
+  gap: var(--cup-gap);
+  overflow-x: auto;
+  padding: 3px 4px 8px;
+}
+.tc .cup-bracket h4 { margin: 0 0 12px; font: 600 15px/1.1 Fredoka, Nunito, sans-serif; }
+.tc .cup-pairings { display: grid; grid-template-rows: repeat(var(--cup-matches), 96px); }
+.tc .cup-match-slot {
+  position: relative;
+  display: grid;
+  align-items: center;
+  grid-row: span var(--cup-span);
+}
+.tc .cup-match {
+  position: relative;
+  padding: 5px;
+  border: 1.5px solid #c6b6d3;
+  border-radius: 12px;
+  background: #f4edf8;
+  box-shadow: 0 3px 0 #e1d4e9;
+}
+.tc .cup-bracket section:not(:first-child) .cup-match::before,
+.tc .cup-bracket section:not(:last-child) .cup-match::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: calc(var(--cup-gap) / 2);
+  border-top: 2px solid #ad95b2;
+}
+.tc .cup-bracket section:not(:first-child) .cup-match::before { right: 100%; }
+.tc .cup-bracket section:not(:last-child) .cup-match::after { left: 100%; }
+.tc .cup-bracket section:not(:last-child) .cup-match-slot::after {
+  content: '';
+  position: absolute;
+  right: calc(var(--cup-gap) / -2);
+  height: 50%;
+  border-right: 2px solid #ad95b2;
+}
+.tc .cup-match-slot:nth-child(odd)::after { bottom: 0; }
+.tc .cup-match-slot:nth-child(even)::after { top: 0; }
+.tc .cup-match > div { display: flex; justify-content: space-between; gap: 6px; padding: 3px 5px; overflow-wrap: anywhere; }
+.tc .cup-match > div b { font: 600 16px Fredoka, Nunito, sans-serif; }
+.tc .cup-match small { padding: 0 5px; }
+.tc .cup-match.cup-current { background: #fff0cd; border-color: #bd8838; box-shadow: 0 3px 0 #e4c28c; }
+.tc .cup-live { display: inline-block; border-radius: 999px; background: #9b4e4e; color: white; font-weight: 800; }
+.tc .cup-winner { background: #e0f0d4; border-radius: 6px; font-weight: 850; }
+.tc .cup-arena-slot { min-width: 0; }
+.tc #tournament .controls { padding-top: 0; }
+.tc #tournament .controls .skill-heading { margin-top: var(--cup-content-gap); }
+.tc #tournament .score-label { letter-spacing: .35px; }
+.tc #tournament .score-label span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc #tournament .score-label span:last-child { flex-shrink: 0; }
+.tc .cup-podium {
+  display: grid;
+  justify-items: center;
+  gap: var(--cup-content-gap);
+  padding: var(--cup-panel-padding);
+  border: 1.5px solid #ddbb87;
+  border-radius: 22px;
+  background: radial-gradient(ellipse at top,#fff4d5,#fffaf0 70%);
+  box-shadow: 0 4px 0 #eddbc1;
+  text-align: center;
+}
+.tc .cup-podium h3 { font-size: clamp(24px, 5vw, 37px) !important; }
+.tc .cup-podium .duel-score { gap: clamp(12px, 3vw, 22px); margin: 0; align-items: stretch; }
+.tc .cup-podium .duel-player { position: relative; min-width: 0; gap: 6px; padding: 14px 8px; }
+.tc .cup-podium .duel-winner > svg:not(.mascot) {
+  position: absolute;
+  top: 29px;
+  right: 6%;
+  width: clamp(20px, 6vw, 42px);
+  transform: rotate(13deg);
+  animation: tc-bob 2s ease-in-out infinite;
+}
+.tc .cup-podium .duel-winner > .mascot { animation: tc-enter .42s ease-out both; }
+.tc .cup-result-actions { justify-content: center; }
+.tc .cup-stats .result-stats { width: 100%; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; margin: 0; text-align: center; }
+.tc .cup-stats summary { cursor: pointer; padding: 5px 0; font-weight: 800; }
+.tc .cup-table { overflow-x: auto; margin-top: 10px; }
+.tc .cup-table table { width: 100%; min-width: 410px; border-collapse: collapse; }
+.tc .cup-table th, .tc .cup-table td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; }
+.tc #cup-status:not(:empty) { margin-top: var(--cup-content-gap); }
+@media (prefers-reduced-motion: reduce) {
+  .tc .cup-podium .duel-winner > svg { animation: none !important; }
+}
