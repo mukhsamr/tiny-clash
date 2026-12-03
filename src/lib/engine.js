@@ -1,11 +1,11 @@
 export const HEROES={rock:{name:'Rocky',type:'Rock',tint:'#eee9f6',skill:'shield'},paper:{name:'Papy',type:'Paper',tint:'#fff3d6',skill:'trap'},scissors:{name:'Snippy',type:'Scissors',tint:'#fde9e6',skill:'slash'}};
-export const SKILLS={shield:{name:'Iron Shield',icon:'⬡',cost:3,desc:'Block hits of 20 damage or less. Take at most 30 damage this round.'},trap:{name:'Paper Trap',icon:'▧',cost:2,desc:'Win to block your rival’s skill next round.'},slash:{name:'Double Slash',icon:'✂',cost:3,desc:'Double your damage if you win.'},reverse:{name:'Reverse',icon:'⇄',cost:1,desc:'Reverse the winning rules this round.'},heal:{name:'Heal',icon:'♥',cost:2,desc:'Recover 10 HP before the clash.'},gamble:{name:'Gamble',icon:'⚄',cost:2,desc:'Triple damage if you win; double damage taken if you lose.'},mimic:{name:'Mimic',icon:'≈',cost:1,desc:'Copy the rival’s hero and force a draw.'}};
+export const SKILLS={shield:{name:'Iron Shield',icon:'⬡',cost:3,desc:'Block hits of 20 damage or less. Take at most 30 damage this round.'},trap:{name:'Paper Trap',icon:'▧',cost:2,desc:'Win to block your rival’s skill next round.'},slash:{name:'Double Slash',icon:'✂',cost:3,desc:'Double your damage if you win.'},reverse:{name:'Reverse',icon:'⇄',cost:1,desc:'Reverse the winning rules this round.'},heal:{name:'Heal',icon:'♥',cost:2,desc:'Recover 10 HP before the clash.'},gamble:{name:'Gamble',icon:'⚄',cost:2,desc:'Triple damage if you win; double damage taken if you lose.'},mimic:{name:'Mimic',icon:'≈',cost:1,desc:'Copy the rival’s hero and force a draw. Then wait 2 rounds.'}};
 export const heroes=Object.keys(HEROES); export const universal=['reverse','heal','gamble','mimic'];
 export const DOUBLE_DAMAGE_ROUND=11;
 const beats={rock:'scissors',paper:'rock',scissors:'paper'};
 const clamp=(v,max)=>Math.max(0,Math.min(max,v));
-export function newGame(){return{round:1,player:{hp:100,energy:0,locked:false,streak:0},enemy:{hp:100,energy:0,locked:false,streak:0},stats:{won:0,draw:0,damage:0,skills:0}}}
-export function eligible(side,hero,skill){return !skill||(!side.locked&&!!SKILLS[skill]&&side.energy>=SKILLS[skill].cost&&(universal.includes(skill)||HEROES[hero]?.skill===skill))}
+export function newGame(){return{round:1,player:{hp:100,energy:0,locked:false,streak:0,mimicCooldown:0},enemy:{hp:100,energy:0,locked:false,streak:0,mimicCooldown:0},stats:{won:0,draw:0,damage:0,skills:0}}}
+export function eligible(side,hero,skill){return !skill||(!side.locked&&!(skill==='mimic'&&side.mimicCooldown>0)&&!!SKILLS[skill]&&side.energy>=SKILLS[skill].cost&&(universal.includes(skill)||HEROES[hero]?.skill===skill))}
 // .475 of a certain prediction plus .525 uniform caps a counter at 65%.
 const MAX_ADAPTATION=.475;
 function predictHero(history){
@@ -64,4 +64,6 @@ const defenseMultiplier=ls==='gamble'?2:1;
 const beforeShield=damage*attackMultiplier*defenseMultiplier;
 damage=ls==='shield'?(beforeShield<=20?0:Math.min(beforeShield,30)):beforeShield;
 damageBreakdown={baseDamage,attackMultiplier,defenseMultiplier,beforeShield,afterShield:damage};damage=Math.min(lose.hp,damage);lose.hp-=damage;if(ws==='trap')lose.locked=true;if(winner==='player'){s.stats.won++;s.stats.damage+=damage;}}
+p.mimicCooldown=ps==='mimic'?2:Math.max(0,(p.mimicCooldown??0)-1);
+e.mimicCooldown=es==='mimic'?2:Math.max(0,(e.mimicCooldown??0)-1);
 p.energy=clamp(p.energy+1,5);e.energy=clamp(e.energy+1,5);const done=p.hp===0||e.hp===0;return{state:s,winner,damage,combo,reversed,ph,eh,ps,es,pHeal,eHeal,done,originalP,originalE,damageBreakdown}}

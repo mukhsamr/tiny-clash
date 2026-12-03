@@ -13,6 +13,22 @@ test('online rooms reject Foresight even with energy and a committed rival',()=>
  assert.equal(move(r,1,'paper')[0].data.result.winner,'enemy');
 });
 test('shield and skill effects remain consistent',()=>{let r=room();for(let s of r.states){s.player.energy=3;s.enemy.energy=3}move(r,0,'rock','shield');move(r,1,'paper','trap');assert.equal(r.states[0].player.hp,100);assert.equal(r.states[0].player.energy,1);assert.equal(r.states[0].player.locked,true);assert.equal(r.states[1].enemy.locked,true)});
+test('Mimic skips two rounds for its user before becoming available again',()=>{
+ const r=room();
+ r.states[0].player.energy=r.states[1].enemy.energy=1;
+ move(r,0,'rock','mimic');
+ assert.equal(move(r,1,'paper')[0].data.result.winner,'draw');
+ for(const cooldown of [2,1]){
+  assert.equal(r.states[0].player.mimicCooldown,cooldown);
+  assert.equal(r.states[1].enemy.mimicCooldown,cooldown);
+  assert.equal(r.states[1].player.mimicCooldown,0);
+  assert.equal(move(r,0,'rock','mimic')[0].data.type,'error');
+  move(r,0,'rock');
+  move(r,1,'rock');
+ }
+ assert.equal(r.states[0].player.mimicCooldown,0);
+ assert.equal(move(r,0,'rock','mimic')[0].data.type,'ready');
+});
 test('stale rounds and finished matches rejected',()=>{let r=room();r.states[1].player.hp=r.states[0].enemy.hp=20;move(r,0,'rock');move(r,1,'scissors');assert.equal(r.done,true);assert.equal(move(r,0,'paper')[0].data.type,'error')});
 
 test('rematch requires two different players, resets every stat, rejects stale match IDs',()=>{let r=room();r.identities=[{id:'a',username:'Rocky'},{id:'b',username:'Papy'}];const old=r.matchId;const vote=i=>applyMessage(r,i,{type:'rematch',matchId:old});assert.equal(vote(0)[0].data.type,'error');r.states[1].player.hp=r.states[0].enemy.hp=20;move(r,0,'rock');move(r,1,'scissors');assert.equal(r.done,true);assert.equal(vote(0)[0].data.type,'rematch');assert.equal(vote(0)[0].data.type,'rematch');assert.equal(r.matchId,old);const out=vote(1);assert.equal(out[0].data.type,'start');assert.equal(out[1].data.opponent,'Rocky');assert.notEqual(r.matchId,old);assert.equal(r.states[0].player.hp,100);assert.equal(r.states[0].stats.won,0);assert.equal(r.states[0].round,1);assert.deepEqual(r.votes,[false,false]);assert.equal(vote(1)[0].data.type,'error');assert.equal(applyMessage(r,0,{type:'move',matchId:old,round:1,hero:'rock'})[0].data.type,'error');assert.equal(move(r,0,'rock')[0].data.type,'ready');});
