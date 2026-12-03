@@ -6,7 +6,55 @@ const beats={rock:'scissors',paper:'rock',scissors:'paper'};
 const clamp=(v,max)=>Math.max(0,Math.min(max,v));
 export function newGame(){return{round:1,player:{hp:100,energy:0,locked:false,streak:0},enemy:{hp:100,energy:0,locked:false,streak:0},stats:{won:0,draw:0,damage:0,skills:0}}}
 export function eligible(side,hero,skill){return !skill||(!side.locked&&!!SKILLS[skill]&&side.energy>=SKILLS[skill].cost&&(universal.includes(skill)||HEROES[hero]?.skill===skill))}
-export function enemyMove(state,rng=Math.random){const e=state.enemy;const hero=heroes[Math.floor(rng()*3)];let skill=null;if(!e.locked){if(e.hp<=65&&eligible(e,hero,'heal')&&rng()<.65)skill='heal';else if(rng()<.48){const options=[HEROES[hero].skill,'reverse','gamble','mimic'].filter(s=>eligible(e,hero,s));if(options.length)skill=options[Math.floor(rng()*options.length)]}}return{hero,skill}}
+// .475 of a certain prediction plus .525 uniform caps a counter at 65%.
+const MAX_ADAPTATION=.475;
+function predictHero(history){
+ const scores=Object.fromEntries(heroes.map(hero=>[hero,0]));
+ const last=history.at(-1),previous=history.at(-2);
+ for(const [i,move] of history.entries()){
+  const prior=history[i-1];
+  let weight=(i+1)/history.length;
+  scores[move.hero]+=weight;
+  if(!prior||i===history.length-1)continue;
+  if(prior.winner===last.winner)scores[move.hero]+=weight;
+  if(prior.hero===last.hero){
+   scores[move.hero]+=weight*3;
+   if(history[i-2]?.hero===previous?.hero)scores[move.hero]+=weight*4;
+  }
+ }
+ const total=Object.values(scores).reduce((sum,score)=>sum+score,0);
+ const adaptation=MAX_ADAPTATION*clamp((history.length-1)/3,1);
+ return Object.fromEntries(heroes.map(hero=>[
+  hero,(1-adaptation)/heroes.length+(total?adaptation*scores[hero]/total:0)
+ ]));
+}
+export function enemyMove(state,rng=Math.random,history=[]){
+ const probabilities=predictHero(history.slice(-8));
+ let pick=rng();
+ const hero=heroes.find(candidate=>(pick-=probabilities[beats[candidate]])<0)??heroes.at(-1);
+ const enemy=state.enemy;
+ let skill=null,bestScore=-Infinity;
+ for(const candidate of [null,'heal','gamble','mimic',HEROES[hero].skill,'reverse']){
+  if(!eligible(enemy,hero,candidate))continue;
+  let score=0;
+  for(const opponent of heroes){
+   const {state:next}=resolveRound(state,{hero:opponent},{hero,skill:candidate});
+   const healedOrLost=next.enemy.hp-enemy.hp;
+   const damageDealt=state.player.hp-next.player.hp;
+   const healthValue=enemy.hp<=40?1.5:1;
+   const outcome=next.enemy.hp===0?-220:next.player.hp===0?100:0;
+   const trapValue=next.player.locked?8:0;
+   const energyValue=(next.enemy.energy-enemy.energy)*2;
+   score+=probabilities[opponent]*(healedOrLost*healthValue+damageDealt+outcome+trapValue+energyValue);
+  }
+  if(score>bestScore){
+   bestScore=score;
+   skill=candidate;
+  }
+ }
+ return{hero,skill};
+}
+
 export function resolveRound(state,pMove,eMove){const s=JSON.parse(JSON.stringify(state));const p=s.player,e=s.enemy;let ph=pMove.hero,eh=eMove.hero,ps=pMove.skill,es=eMove.skill;if(!heroes.includes(ph)||!heroes.includes(eh)||!eligible(p,ph,ps)||!eligible(e,eh,es))throw Error('Invalid move');
 if(ps)p.energy-=SKILLS[ps].cost;if(es)e.energy-=SKILLS[es].cost;if(ps)s.stats.skills++;p.locked=e.locked=false;
 const beforeP=p.hp,beforeE=e.hp;if(ps==='heal')p.hp=clamp(p.hp+20,100);if(es==='heal')e.hp=clamp(e.hp+20,100);const pHeal=p.hp-beforeP,eHeal=e.hp-beforeE;
