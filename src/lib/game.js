@@ -8,7 +8,7 @@ else if(hero==='scissors')body=`<g stroke="${outline}" stroke-width="2.7" stroke
 else body=`<g stroke="#b1a28b" stroke-width="2" stroke-dasharray="5 5"><path d="M24 79Q16 51 36 31Q61 13 86 32Q105 50 100 80Q95 102 61 102Q29 102 24 79Z" fill="#e7decc"/></g><text x="61" y="77" text-anchor="middle" font-size="43" font-weight="900" fill="#b1a28b">?</text>`;
 return `<svg class="mascot ${hero==='mystery'?'mystery':''}" viewBox="0 0 122 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><ellipse cx="61" cy="112" rx="38" ry="5" fill="#4f4130" opacity=".10"/>${body}</svg>`}
 export function initGame(root){const $=id=>root.querySelector('#'+id);const all=q=>root.querySelectorAll(q);let state=newGame(),selected=null,skill=null,committed=null,busy=false,view='menu',serial=0,dialog=null,lastHero='rock',audio=null,online=false,socket=null,roomCode='',rivalReady=false,revealing=false,finishing=false,matchId=null,opponent='Guest',rivalRematch=false,user=null,accountBusy=false,accountEpoch=0,profileCursor=null;let muted=false;try{muted=localStorage.getItem('tc-muted')==='true'}catch{};const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;const wait=ms=>new Promise(r=>setTimeout(r,reduced()?Math.min(ms,40):ms));
-function sound(kind){if(muted)return;try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();const t=audio.currentTime;function note(f,to,at,d=.16,amp=.075,type='sine'){const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(f,t+at);o.frequency.exponentialRampToValueAtTime(to,t+at+d);g.gain.setValueAtTime(.001,t+at);g.gain.linearRampToValueAtTime(amp,t+at+.008);g.gain.exponentialRampToValueAtTime(.001,t+at+d);o.connect(g).connect(audio.destination);o.start(t+at);o.stop(t+at+d+.01)}function noise(at,d,amp){const buf=audio.createBuffer(1,Math.ceil(audio.sampleRate*d),audio.sampleRate),data=buf.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length);const n=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();n.buffer=buf;f.type='lowpass';f.frequency.value=1400;g.gain.value=amp;n.connect(f).connect(g).connect(audio.destination);n.start(t+at)}switch(kind){case 'hit':noise(0,.1,.13);note(220,70,0,.16,.13,'triangle');note(400,125,.035,.10,.055);break;case 'hurt':noise(0,.15,.18);note(145,48,0,.22,.14,'triangle');note(380,190,.08,.16,.06);break;case 'shield':note(900,380,0,.18,.09,'triangle');note(1200,700,.05,.22,.04);break;case 'slash':noise(0,.09,.10);noise(.13,.09,.10);note(900,220,0,.1,.08);note(1100,300,.13,.1,.08);break;case 'trap':note(310,160,0,.13,.08);note(260,130,.09,.15,.08,'triangle');break;case 'heal':case 'foresight':[523,659,784,1047].forEach((f,i)=>note(f,f*1.02,i*.075,.23,.06));break;case 'reverse':note(440,880,0,.15);note(880,440,.12,.17);break;case 'gamble':for(let i=0;i<5;i++)note(300+i*100,200+i*100,i*.045,.06,.05,'triangle');break;case 'mimic':note(430,570,0,.13);note(570,430,.13,.13);break;case 'win':[523,659,784,1047].forEach((f,i)=>note(f,f,i*.11,.32,.075));break;case 'lose':note(392,330,0,.19);note(330,196,.17,.28);break;case 'draw':note(330,350,0,.13);note(350,330,.12,.13);break;default:note(530,720,0,.075,.04);}}catch{}}
+function sound(kind){if(muted)return;try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume();const t=audio.currentTime;function note(f,to,at,d=.16,amp=.075,type='sine'){const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(f,t+at);o.frequency.exponentialRampToValueAtTime(to,t+at+d);g.gain.setValueAtTime(.001,t+at);g.gain.linearRampToValueAtTime(amp,t+at+.008);g.gain.exponentialRampToValueAtTime(.001,t+at+d);o.connect(g).connect(audio.destination);o.start(t+at);o.stop(t+at+d+.01)}function noise(at,d,amp){const buf=audio.createBuffer(1,Math.ceil(audio.sampleRate*d),audio.sampleRate),data=buf.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length);const n=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();n.buffer=buf;f.type='lowpass';f.frequency.value=1400;g.gain.value=amp;n.connect(f).connect(g).connect(audio.destination);n.start(t+at)}switch(kind){case 'hit':noise(0,.1,.13);note(220,70,0,.16,.13,'triangle');note(400,125,.035,.10,.055);break;case 'hurt':noise(0,.15,.18);note(145,48,0,.22,.14,'triangle');note(380,190,.08,.16,.06);break;case 'shield':note(900,380,0,.18,.09,'triangle');note(1200,700,.05,.22,.04);break;case 'slash':noise(0,.09,.10);noise(.13,.09,.10);note(900,220,0,.1,.08);note(1100,300,.13,.1,.08);break;case 'trap':note(310,160,0,.13,.08);note(260,130,.09,.15,.08,'triangle');break;case 'heal':case 'foresight':[523,659,784,1047].forEach((f,i)=>note(f,f*1.02,i*.075,.23,.06));break;case 'sudden-death':note(185,82,0,.42,.10,'triangle');note(294,294,.19,.23,.055);note(440,440,.34,.27,.06);break;case 'reverse':note(440,880,0,.15);note(880,440,.12,.17);break;case 'gamble':for(let i=0;i<5;i++)note(300+i*100,200+i*100,i*.045,.06,.05,'triangle');break;case 'mimic':note(430,570,0,.13);note(570,430,.13,.13);break;case 'win':[523,659,784,1047].forEach((f,i)=>note(f,f,i*.11,.32,.075));break;case 'lose':note(392,330,0,.19);note(330,196,.17,.28);break;case 'draw':note(330,350,0,.13);note(350,330,.12,.13);break;default:note(530,720,0,.075,.04);}}catch{}}
 function soundUI(){const b=root.querySelector('[data-action=sound]');b.textContent=muted?'♪̸':'♪';b.setAttribute('aria-pressed',String(!muted));b.title=muted?'Sound off':'Sound on'}
 function show(name){view=name;$('account-chip').disabled=name==='battle'||(name==='result'&&online);['menu','battle','result'].forEach(id=>$(id).classList.toggle('hidden',id!==name))}
 function close(){dialog=null;$('dialog').classList.add('hidden')}
@@ -20,21 +20,45 @@ function renderFighters(ph=selected,eh=skill==='foresight'?committed?.hero:null,
 function renderControls(){const locked=skill==='foresight';$('choices').innerHTML=heroes.map((h,i)=>`<button class="choice ${h===selected?'selected':''}" style="--tint:${HEROES[h].tint}" data-hero="${h}" aria-pressed="${h===selected}" ${busy?'disabled':''}>${mascot(h)}<div><strong>${HEROES[h].name}</strong><small>${HEROES[h].type} · ${i+1}</small></div></button>`).join('');const options=[selected?HEROES[selected].skill:'special',...universal];$('skills').innerHTML=options.map(k=>{const sk=SKILLS[k]||{name:'Hero skill',icon:'✦',cost:0,desc:'Pick a hero to unlock its special ability.'};const disabled=busy||revealing||(online&&k==='foresight'&&!rivalReady)||k==='special'||(locked&&k!=='foresight')||!eligible(state.player,selected,k);return `<button class="skill ${skill===k?'selected':''}" data-skill="${k}" title="${sk.desc}" aria-label="${sk.name}, ${sk.cost||'no'} energy. ${sk.desc}" aria-pressed="${skill===k}" ${disabled?'disabled':''}><span class="skill-icon">${sk.icon}</span><strong>${sk.name}</strong><small>${sk.cost?'ϟ '+sk.cost:'—'}</small></button>`}).join('');$('skill-detail').textContent=skill?SKILLS[skill].desc:state.player.locked?'Paper Trap! You cannot use a skill this round.':state.player.energy===0?'Skills unlock as you earn energy each round.':'Choose one skill, or save your energy for later.';$('clash').disabled=busy||revealing||!selected;$('clash').innerHTML=busy?(online?'Waiting / clashing… <span>✦</span>':'Clashing… <span>✦</span>'):'Clash! <span>↗</span>'}
 function choose(h){if(busy||revealing||view!=='battle')return;selected=h;if(skill&&!eligible(state.player,h,skill))skill=null;lastHero=h;sound('pick');renderFighters();renderControls();setMsg('Ready to clash?',skill==='foresight'?'Your rival’s choice is revealed.':'Pick a skill or go straight into battle.')}
 function chooseSkill(k){if(busy||revealing||view!=='battle'||!eligible(state.player,selected,k)||skill==='foresight'||!SKILLS[k])return;if(online&&k==='foresight'){if(!rivalReady)return;revealing=true;send({type:'reveal',round:state.round});renderControls();return}skill=skill===k?null:k;sound('pick');renderFighters();renderControls();if(skill==='foresight')setMsg('A glimpse of the future!','Your rival picked '+HEROES[committed.hero].name+'.')}
-function start(network=false){if(!network)disconnect();finishing=false;rivalReady=false;revealing=false;rivalRematch=false;serial++;state=newGame();selected=null;skill=null;busy=false;lastHero='rock';commit();close();show('battle');renderScore();renderFighters();renderControls();setMsg('Choose your tiny hero!','Your rival is waiting for your move.');$('p-fighter').className=$('e-fighter').className='fighter';clearSkillCards();sound('pick')}
+function start(network=false){if(!network)disconnect();finishing=false;rivalReady=false;revealing=false;rivalRematch=false;serial++;state=newGame();selected=null;skill=null;busy=false;lastHero='rock';commit();close();show('battle');renderScore();renderFighters();renderControls();setMsg('Choose your tiny hero!','Your rival is waiting for your move.');$('p-fighter').className=$('e-fighter').className='fighter';clearSkillCards();$('skill-history').classList.add('hidden');$('skill-history').open=false;$('skill-history-items').replaceChildren();sound('pick')}
 function home(){disconnect();serial++;busy=false;clearSkillCards();close();show('menu')}
 function floatDamage(target,txt){const n=document.createElement('div');n.className='float-dmg';n.textContent=txt;$(target).append(n)}
 async function clash(){if(busy||revealing||!selected||view!=='battle'||dialog)return;busy=true;if(online){renderControls();setMsg('Move locked!','Waiting for your friend to clash…');send({type:'move',round:state.round,hero:selected,skill});return}return animateRound(resolveRound(state,{hero:selected,skill},committed))}
+function skillArtwork(key){
+ const artwork={
+  heal:'<path fill="#f2a7a7" d="M32 51C24 45 9 35 9 23c0-13 16-18 23-6 7-12 23-7 23 6 0 12-15 22-23 28Z"/><path stroke="#fff3eb" d="M17 22q1-4 6-5"/>',
+  shield:'<path fill="#b6adcf" d="M32 7 52 16v15c0 11-9 19-20 25-11-6-20-14-20-25V16Z"/><path fill="#e4dbf2" d="M32 16 44 21v10c0 7-5 12-12 17-7-5-12-10-12-17V21Z"/>',
+  trap:'<path fill="#f5dda4" d="M12 12h31l9 9v31H12Z"/><path fill="#fff0c7" d="M43 12v9h9"/><path d="m20 38 7-8 6 12 9-12" fill="none"/>',
+  slash:'<path fill="#dfeaec" d="M19 51 37 11l6-4 1 8-17 40ZM38 54 20 15l1-8 6 4 18 40Z"/><circle cx="22" cy="47" r="9" fill="#f2a7a7"/><circle cx="42" cy="47" r="9" fill="#f2a7a7"/>',
+  reverse:'<path fill="#b6adcf" d="M9 23 23 10v8h28v10H23v8Z"/><path fill="#f5dda4" d="M55 41 41 54v-8H13V36h28v-8Z"/>',
+  foresight:'<path fill="#fff3d6" d="M6 32q26-32 52 0-26 32-52 0Z"/><circle cx="32" cy="32" r="11" fill="#b6adcf"/><circle cx="34" cy="29" r="3" fill="#fffdf8" stroke="none"/>',
+  gamble:'<rect x="11" y="11" width="42" height="42" rx="11" fill="#f5dda4"/><path d="M22 22h.1m9.9 10h.1m9.9 10h.1" stroke-width="5"/>',
+  mimic:'<rect x="10" y="10" width="32" height="36" rx="8" fill="#f5dda4"/><rect x="22" y="18" width="32" height="36" rx="8" fill="#b6adcf"/><path d="M32 33h.1m11.9 0h.1m-10 7q4 5 8 0" fill="none"/>',
+  impact:'<path fill="#f4c66a" d="m32 5 6 16 16-5-7 15 12 9-17 1-3 17-10-14-15 8 4-17-13-9 17-3Z"/><path fill="none" d="m35 20-8 15h9l-4 9"/>'
+ };
+ return `<svg viewBox="0 0 64 64" aria-hidden="true" stroke="${outline}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${artwork[key]}</svg>`;
+}
+function showFighterEffect(target,key,label){
+ const effect=document.createElement('div');
+ effect.className='fighter-effect fighter-effect-'+key;
+ effect.innerHTML=skillArtwork(key);
+ const text=document.createElement('b');
+ text.textContent=label;
+ effect.append(text);
+ $(target).append(effect);
+}
 function clearSkillCards(){
  const row=$('skill-reveal');
  row.classList.add('hidden');
+ row.classList.remove('leaving');
  row.replaceChildren();
 }
 function revealSkillCards(result){
  const row=$('skill-reveal');
  row.innerHTML=[[result.ps,'You','player'],[result.es,'Rival','enemy']].map(([key,label,side])=>{
   if(!key)return '';
-  const {name,icon,desc}=SKILLS[key];
-  return `<div class="clash-skill clash-skill-${side}"><small>${label}</small><strong><span aria-hidden="true">${icon}</span> ${name}</strong><span>${desc}</span><b class="clash-skill-effect"></b></div>`;
+  const {name,desc}=SKILLS[key];
+  return `<div class="clash-skill clash-skill-${side}"><small>${label}</small>${skillArtwork(key)}<strong>${name}</strong><span>${desc}</span><b class="clash-skill-effect"></b></div>`;
  }).join('');
  row.classList.remove('hidden');
 }
@@ -67,6 +91,23 @@ function showSkillEffects(result){
   }
  }
 }
+function updateSkillHistory(result){
+ $('skill-history-title').textContent=`Round ${result.state.round} skills`;
+ const items=$('skill-history-items');
+ items.replaceChildren();
+ for(const [key,label,side] of [[result.ps,'You','player'],[result.es,'Rival','enemy']]){
+  const entry=document.createElement('p');
+  if(key){
+   const effect=root.querySelector('.clash-skill-'+side+' .clash-skill-effect').textContent;
+   entry.innerHTML=skillArtwork(key);
+   entry.append(`${label}: ${SKILLS[key].name}${effect?' \u00b7 '+effect:''}`);
+  }else{
+   entry.textContent=`${label}: No skill`;
+  }
+  items.append(entry);
+ }
+ $('skill-history').classList.remove('hidden');
+}
 async function animateRound(result){
  busy=true;
  const token=++serial;
@@ -83,6 +124,12 @@ async function animateRound(result){
   setMsg('Skills revealed!','Here comes the clash!');
   await new Promise(resolve=>setTimeout(resolve,950));
   if(token!==serial)return;
+  if(!reduced()){
+   $('skill-reveal').classList.add('leaving');
+   await wait(160);
+   if(token!==serial)return;
+  }
+  $('skill-reveal').classList.add('hidden');
  }
  renderFighters(result.ph,result.eh);
  setMsg('Clash!','May the best tiny hero win!');
@@ -105,15 +152,26 @@ async function animateRound(result){
   $(pWon?'p-fighter':'e-fighter').classList.add(pWon?'attack-left':'attack-right');
   if(result.damage)$(target).classList.add('hit');
   floatDamage(target,result.damage?'−'+result.damage+' HP':'Immune');
+  const hit=result.damageBreakdown;
+  const multiplier=(hit?.attackMultiplier??1)*(hit?.defenseMultiplier??1);
+  if(result.damage&&(result.combo||multiplier>1)){
+   const labels=[];
+   if(result.combo)labels.push('Critical +10');
+   if(multiplier>1)labels.push('\u00d7'+multiplier+' damage');
+   showFighterEffect(target,'impact',labels.join(' \u00b7 '));
+  }
   msg=result.damage?pWon?(result.combo?'Triple trouble!':'Nice hit!'):'Ouch, little hero!':'Hit blocked!';
   detail=(pWon?'You dealt ':'Rival dealt ')+result.damage+' damage.';
   sound(result.damage?pWon?'hit':'hurt':'shield');
   if((pWon?result.ps:result.es)==='trap')sound('trap');
  }
+ if(result.pHeal)showFighterEffect('p-fighter','heal',`+${result.pHeal} HP`);
+ if(result.eHeal)showFighterEffect('e-fighter','heal',`+${result.eHeal} HP`);
  if(result.reversed)detail+=' Rules reversed!';
  if(result.ps==='heal')detail+=` You healed +${result.pHeal} HP.`;
  if(result.es==='heal')detail+=` Rival healed +${result.eHeal} HP.`;
  if(hasSkills)showSkillEffects(result);
+ updateSkillHistory(result);
  state=result.state;
  renderScore();
  setMsg(msg,detail);
@@ -135,6 +193,7 @@ async function animateRound(result){
  renderControls();
  renderFighters();
  const suddenDeath=state.round===DOUBLE_DAMAGE_ROUND;
+ if(suddenDeath)sound('sudden-death');
  setMsg(suddenDeath?'Things are getting serious!':msg,suddenDeath?'Sudden death: base damage is doubled.':'Next round! Choose your tiny hero.');
 }
 function finish(won){busy=false;show('result');$('rematch-btn').classList.toggle('hidden',!online);$('rematch-btn').disabled=!socket||socket.readyState!==1;$('rematch-btn').innerHTML='Rematch <span>↻</span>';$('rematch-status').classList.toggle('hidden',!online);$('rematch-status').textContent=online?(rivalRematch?'Your friend wants a rematch!':socket?.readyState===1?'Play another duel in this room.':'Your friend disconnected.') :'';$('result-art').innerHTML=mascot(lastHero,won?'happy':'sad');$('result-title').textContent=won?'You win!':'Oh, pebbles!';$('result-subtitle').textContent=won?'A little hero with a very big heart. Well played!':'Even tiny heroes need another try sometimes.';$('result-stats').innerHTML=[[state.round,'Total rounds'],[state.stats.won,'Rounds won'],[state.stats.damage,'Damage dealt'],[state.stats.skills,'Skills used']].map(([n,l])=>`<div class="stat"><strong>${n}</strong>${l}</div>`).join('');try{const old=JSON.parse(localStorage.getItem('tc-stats')||'{"matches":0,"wins":0}');localStorage.setItem('tc-stats',JSON.stringify({matches:(old.matches||0)+1,wins:(old.wins||0)+(won?1:0)}))}catch{}if(!won)sound('lose');if(won){sound('win');if(!reduced())for(let i=0;i<22;i++){const n=document.createElement('i');n.className='confetti';n.style.cssText=`background:${['#f4c66a','#b6adcf','#f2a7a7','#8bc9a0'][i%4]};--x:${Math.round((Math.random()-.5)*380)}px;--y:${Math.round(50+Math.random()*300)}px;--r:${Math.round(Math.random()*540)}deg`; $('result-art').append(n)}}}
