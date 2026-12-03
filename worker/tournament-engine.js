@@ -28,7 +28,7 @@ function prepare(cup,now,rng){
  const a=cup.active;
  a.moves=a.ids.map((id,i)=>{
   if(!cup.players.find(p=>p.id===id).bot)return null;
-  const state=i===0?a.state:{...a.state,player:a.state.enemy,enemy:a.state.player};
+  const state=i===1?a.state:{...a.state,player:a.state.enemy,enemy:a.state.player};
   return enemyMove(state,rng,a.history[i]);
  });
  cup.deadline=now+(a.moves.every(Boolean)?BOT_DELAY:TURN_TTL);

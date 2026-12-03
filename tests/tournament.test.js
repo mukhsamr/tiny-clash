@@ -43,6 +43,14 @@ test('bots commit before the human and the alarm resolves bot pairs',()=>{
  const winningHero={rock:'paper',scissors:'rock',paper:'scissors'}[committed.hero];
  const outcome=move(cup,1,winningHero).round;
  assert.equal(outcome.result.originalE,committed.hero);
+ if(committed.skill==='mimic'){
+  assert.equal(outcome.result.winner,'draw');
+  const nextBot=cup.active.moves[1];
+  const winsAgainst=nextBot.skill==='reverse'
+   ?{rock:'scissors',scissors:'paper',paper:'rock'}
+   :{rock:'paper',scissors:'rock',paper:'scissors'};
+  assert.equal(move(cup,1,winsAgainst[nextBot.hero]).round.result.winner,'player');
+ }
  assert.deepEqual(cupView(cup,1).active.locked,[true,true]);
  const botRound=expireCup(cup,cup.deadline,rng);
  assert.ok(botRound.result);

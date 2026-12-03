@@ -12,13 +12,30 @@ test('online rooms reject Foresight even with energy and a committed rival',()=>
  assert.equal(r.moves[1],null);
  assert.equal(move(r,1,'paper')[0].data.result.winner,'enemy');
 });
-test('shield and skill effects remain consistent',()=>{let r=room();for(let s of r.states){s.player.energy=3;s.enemy.energy=3}move(r,0,'rock','shield');move(r,1,'paper','trap');assert.equal(r.states[0].player.hp,100);assert.equal(r.states[0].player.energy,1);assert.equal(r.states[0].player.locked,true);assert.equal(r.states[1].enemy.locked,true)});
-test('Mimic skips two rounds for its user before becoming available again',()=>{
+test('shield and skill effects remain consistent',()=>{let r=room();for(let s of r.states){s.player.energy=3;s.enemy.energy=3}move(r,0,'rock','shield');move(r,1,'paper','trap');assert.equal(r.states[0].player.hp,100);assert.equal(r.states[0].player.energy,1);assert.equal(r.states[0].player.locked,2);assert.equal(r.states[1].enemy.locked,2)});
+test('Paper Trap blocks all rival skills for the next two rounds',()=>{
  const r=room();
- r.states[0].player.energy=r.states[1].enemy.energy=1;
- move(r,0,'rock','mimic');
+ r.states[0].player.energy=r.states[1].enemy.energy=2;
+ move(r,0,'paper','trap');
+ move(r,1,'rock');
+ for(const remaining of [2,1]){
+  assert.equal(r.states[0].enemy.locked,remaining);
+  assert.equal(r.states[1].player.locked,remaining);
+  for(const skill of ['mimic','reverse','trap']){
+   assert.equal(move(r,1,'paper',skill)[0].data.type,'error');
+  }
+  move(r,0,'paper');
+  move(r,1,'paper');
+ }
+ assert.equal(r.states[1].player.locked,0);
+ assert.equal(move(r,1,'paper','mimic')[0].data.type,'ready');
+});
+test('Mimic costs no energy and skips three rounds before becoming available again',()=>{
+ const r=room();
+ assert.equal(move(r,0,'rock','mimic')[0].data.type,'ready');
  assert.equal(move(r,1,'paper')[0].data.result.winner,'draw');
- for(const cooldown of [2,1]){
+ assert.equal(r.states[0].player.energy,1);
+ for(const cooldown of [3,2,1]){
   assert.equal(r.states[0].player.mimicCooldown,cooldown);
   assert.equal(r.states[1].enemy.mimicCooldown,cooldown);
   assert.equal(r.states[1].player.mimicCooldown,0);
