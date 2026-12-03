@@ -25,7 +25,7 @@ export class GameRoom extends DurableObject {
  sockets(){return this.ctx.getWebSockets();}
  send(ws,data){try{ws.send(JSON.stringify(data))}catch{}}
  emit(to,data,instance){for(const ws of this.sockets()){const a=ws.deserializeAttachment();if(a?.index===to&&a.roomInstance===instance)this.send(ws,data);}}
- async schedule(){const room=this.load(),pending=this.sql.exec('SELECT 1 FROM outbox LIMIT 1').toArray().length;const next=Math.min(room?.expiresAt??Infinity,pending?Date.now()+30000:Infinity);if(Number.isFinite(next))await this.ctx.storage.setAlarm(next);}
+ async schedule(){const room=this.load(),pending=this.sql.exec('SELECT 1 FROM outbox LIMIT 1').toArray().length;const next=Math.min(room?.expiresAt??Infinity,pending?Date.now()+30000:Infinity);if(Number.isFinite(next))await this.ctx.storage.setAlarm(next);else await this.ctx.storage.deleteAlarm();}
  async flush(){for(const row of this.sql.exec('SELECT id,value FROM outbox LIMIT 20').toArray()){try{await recordMatch(this.env.DB,JSON.parse(row.value));this.sql.exec('DELETE FROM outbox WHERE id=?',row.id);}catch(e){console.error('Match persistence failed',e.message);break;}}}
  async fetch(request){
   const mode=new URL(request.url).searchParams.get('mode');const pair=new WebSocketPair();const [client,server]=Object.values(pair);
@@ -45,6 +45,7 @@ export class GameRoom extends DurableObject {
   const now=Date.now(),bucket=this.buckets.get(ws)||{start:now,count:0};if(now-bucket.start>=1000){bucket.start=now;bucket.count=0;}bucket.count++;this.buckets.set(ws,bucket);if(bucket.count>12){ws.close(1008,'Too many messages');return;}
   if(typeof message!=='string'||message.length>1024){ws.close(1008,'Invalid message');return;}
   const room=this.load(),attachment=ws.deserializeAttachment(),i=attachment?.index;if(!room||attachment.roomInstance!==room.instance||![0,1].includes(i))return;
+  if(room.expiresAt<=now){this.end('Room expired');await this.schedule();return;}
   let m;try{m=JSON.parse(message)}catch{this.send(ws,{type:'error',message:'Invalid message.'});return;}
   const wasDone=room.done,alreadyVoted=room.votes[i],out=applyMessage(room,i,m);if(out.length===1&&out[0].data.type==='error'){this.send(ws,out[0].data);return;}
   if(m.type==='status'||(m.type==='rematch'&&alreadyVoted)){for(const e of out)this.emit(e.to,e.data,room.instance);return;}
@@ -57,6 +58,6 @@ export class GameRoom extends DurableObject {
  async webSocketClose(ws){this.leave(ws);await this.schedule();}
  async webSocketError(ws){this.leave(ws);await this.schedule();}
  leave(ws){const room=this.load();if(!room||ws.deserializeAttachment()?.roomInstance!==room.instance)return;this.end('Friend left',ws);}
- end(reason,except){this.sql.exec('DELETE FROM room');for(const peer of this.sockets()){if(peer!==except)this.send(peer,{type:'left'});try{peer.close(1000,reason)}catch{}}}
+ end(reason,except){const room=this.load();if(!room)return;this.sql.exec('DELETE FROM room');for(const peer of this.sockets()){if(peer.deserializeAttachment()?.roomInstance!==room.instance)continue;if(peer!==except)this.send(peer,{type:'left'});try{peer.close(1000,reason)}catch{}}}
  async alarm(){const room=this.load();if(room&&room.expiresAt<=Date.now())this.end('Room expired');await this.flush();await this.schedule();}
 }
