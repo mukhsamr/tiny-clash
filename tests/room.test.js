@@ -2,6 +2,29 @@ import {test} from 'node:test';import assert from 'node:assert/strict';import {c
 const room=()=>{let r=createRoom();r.started=true;r.players=[0,1];return r};
 const move=(r,i,hero,skill=null,round=r.states[i].round)=>applyMessage(r,i,{type:'move',matchId:r.matchId,round,hero,skill});
 test('secret moves and mirrored damage',()=>{let r=room();assert.deepEqual(move(r,0,'rock'),[{to:1,data:{type:'ready',round:1,ready:true}}]);let out=move(r,1,'scissors');assert.equal(out[0].data.result.winner,'player');assert.equal(out[1].data.result.winner,'enemy');assert.equal(r.states[0].enemy.hp,80);assert.equal(r.states[1].player.hp,80);assert.equal(r.states[0].round,2)});
+test('three wins charge the next winning attack, and both clients see the same streak',()=>{
+ const r=room();
+ const round=(first,second)=>{move(r,0,first);return move(r,1,second)[0].data.result;};
+ assert.equal(round('rock','scissors').damage,20);
+ round('paper','paper');
+ assert.equal(r.states[0].player.streak,0);
+ for(let count=1;count<=3;count++){
+  const result=round('rock','scissors');
+  assert.equal(result.damage,20);
+  assert.equal(result.combo,false);
+  assert.equal(r.states[0].player.streak,count);
+  assert.equal(r.states[1].enemy.streak,count);
+ }
+ round('rock','paper');
+ round('paper','paper');
+ assert.equal(r.states[0].player.streak,3);
+ r.states[0].enemy.hp=r.states[1].player.hp=100;
+ const charged=round('rock','scissors');
+ assert.equal(charged.damage,30);
+ assert.equal(charged.combo,true);
+ assert.equal(r.states[0].player.streak,0);
+ assert.equal(r.states[1].enemy.streak,0);
+});
 test('reject invalid moves, duplicates, and insufficient energy',()=>{let r=room();assert.equal(move(r,0,'paper','heal')[0].data.type,'error');assert.equal(move(r,0,'bad')[0].data.type,'error');move(r,0,'rock');assert.equal(move(r,0,'paper')[0].data.type,'error');assert.equal(r.moves[0].hero,'rock')});
 test('online rooms reject Foresight even with energy and a committed rival',()=>{
  const r=room();
@@ -12,13 +35,48 @@ test('online rooms reject Foresight even with energy and a committed rival',()=>
  assert.equal(r.moves[1],null);
  assert.equal(move(r,1,'paper')[0].data.result.winner,'enemy');
 });
-test('shield and skill effects remain consistent',()=>{let r=room();for(let s of r.states){s.player.energy=3;s.enemy.energy=3}move(r,0,'rock','shield');move(r,1,'paper','trap');assert.equal(r.states[0].player.hp,100);assert.equal(r.states[0].player.energy,1);assert.equal(r.states[0].player.locked,2);assert.equal(r.states[1].enemy.locked,2)});
-test('Paper Trap blocks all rival skills for the next two rounds',()=>{
+test('Iron Shield costs four energy and absorbs up to 30 HP across three later rounds',()=>{
  const r=room();
- r.states[0].player.energy=r.states[1].enemy.energy=2;
+ r.states[0].player.energy=r.states[1].enemy.energy=3;
+ assert.equal(move(r,0,'rock','shield')[0].data.type,'error');
+ r.states[0].player.energy=r.states[1].enemy.energy=4;
+ move(r,0,'rock','shield');move(r,1,'paper');
+ assert.equal(r.states[0].player.hp,80);
+ assert.equal(r.states[0].player.energy,1);
+ assert.equal(r.states[1].enemy.shieldHp,30);
+ move(r,0,'rock');move(r,1,'paper');
+ assert.equal(r.states[0].player.hp,80);
+ assert.equal(r.states[0].player.shieldHp,10);
+ move(r,0,'rock');move(r,1,'rock');
+ move(r,0,'rock');move(r,1,'rock');
+ assert.equal(r.states[0].player.shieldHp,0);
+ assert.equal(r.states[0].player.shieldRounds,0);
+ move(r,0,'rock');move(r,1,'paper');
+ assert.equal(r.states[0].player.hp,60);
+});
+test('Double Slash costs four energy and adds 20 damage to wins in the next three rounds',()=>{
+ const r=room();
+ r.states[0].player.energy=r.states[1].enemy.energy=3;
+ assert.equal(move(r,0,'scissors','slash')[0].data.type,'error');
+ r.states[0].player.energy=r.states[1].enemy.energy=4;
+ move(r,0,'scissors','slash');move(r,1,'paper');
+ assert.equal(r.states[0].enemy.hp,80);
+ assert.equal(r.states[1].enemy.slashRounds,3);
+ move(r,0,'rock');move(r,1,'rock');
+ move(r,0,'rock');move(r,1,'scissors');
+ assert.equal(r.states[0].enemy.hp,40);
+ move(r,0,'rock');move(r,1,'rock');
+ move(r,0,'rock');move(r,1,'scissors');
+ assert.equal(r.states[0].enemy.hp,20);
+});
+test('Paper Trap costs four energy and blocks all rival skills for the next three rounds',()=>{
+ const r=room();
+ r.states[0].player.energy=r.states[1].enemy.energy=3;
+ assert.equal(move(r,0,'paper','trap')[0].data.type,'error');
+ r.states[0].player.energy=r.states[1].enemy.energy=4;
  move(r,0,'paper','trap');
- move(r,1,'rock');
- for(const remaining of [2,1]){
+ move(r,1,'scissors');
+ for(const remaining of [3,2,1]){
   assert.equal(r.states[0].enemy.locked,remaining);
   assert.equal(r.states[1].player.locked,remaining);
   for(const skill of ['mimic','reverse','trap']){

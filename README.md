@@ -7,7 +7,7 @@ Cute Rock/Paper/Scissors with skills, solo and real-time private rooms. v3 adds 
 - One SQLite-backed Durable Object per room, WebSocket Hibernation, authoritative game rules, isolated match IDs. Room code is a cryptographically random five-character code (32-character alphabet); an active collision is rejected. Rooms expire after 30 minutes of inactivity; one disconnect ends the room. Rematch requires both players to confirm; resets HP, energy, rounds, skills, streaks and statistics without changing room code.
 - D1 stores users, hashed session tokens and completed online matches. Indexed history uses keyset pagination (20 per request), indexed leaderboard reads top 100. D1 is accessed at authentication, room admission, profile and finished matches, not on each combat turn. Both registered players: ranked (3 points per win, 0 per loss; ordered by points, wins, username). Registered vs guest: casual history and personal stats, no leaderboard points. Guest vs guest: not persisted. Solo remains offline and local; forfeits/disconnects do not count. No anti-boosting or public matchmaking yet.
 - SQLite outbox in the room is written atomically with match state; D1 insert is idempotent via unique match ID and SQL trigger updates stats only on first insert. Durable Object alarm retries failed persistence every 30 seconds. Cached public leaderboard is approximately 30 seconds stale per Cloudflare location.
-- Web Crypto password hashing (PBKDF2-SHA256 100,000 iterations + unique salt + server-side HMAC pepper). Use a stable high-entropy secret. HttpOnly SameSite=Lax cookies (Secure in HTTPS), hashed tokens, 30-day expiry, logout revocation, daily expiry cleanup, same-origin checks, native approximate per-location Rate Limiting bindings, WebSocket message throttling. Username/password only; no password recovery, email verification, or account deletion UI yet. No secret should be committed. Password hashing CPU cost needs production benchmarking; Workers Paid may be needed if auth exceeds Free CPU limits. Do not weaken password hashing to fit Free.
+- Web Crypto password hashing (PBKDF2-SHA256 100,000 iterations + unique salt + server-side HMAC pepper). Use a stable high-entropy secret. HttpOnly SameSite=Lax cookies (Secure in HTTPS), hashed tokens, 30-day expiry, logout revocation, daily expiry cleanup, same-origin checks, native approximate per-location Rate Limiting bindings, WebSocket message throttling. New accounts use email, username, and password. Existing accounts can still sign in by username. Password recovery is pending Cloudflare Email Sending. Email verification and account deletion are pending. No secret should be committed. Password hashing CPU cost needs production benchmarking; Workers Paid may be needed if auth exceeds Free CPU limits. Do not weaken password hashing to fit Free.
 
 ## First-time setup (including upgrade from v2)
 Requires Bun, Wrangler 4.36+ and a Cloudflare account. No VPS, containers or external database.
@@ -49,5 +49,20 @@ Enter a strong, randomly generated secret in Wrangler's prompt; use the same sec
 - `scripts/build.mjs` generates `public/index.html` and `tiny-clash.html` (ignored by Git).
 - `src/routes/+page.svelte` optional existing SvelteKit 5 integration. Production uses the v2 static HTML build; SvelteKit dev alone does not run the Worker APIs.
 
+## Android debug build
+
+Use the Android SDK and the JDK bundled with Android Studio. With `JAVA_HOME` and `ANDROID_HOME` set, run from PowerShell:
+
+```powershell
+bun install
+$env:TINY_CLASH_API_ORIGIN = 'https://tiny-clash.mukhsamr.workers.dev'
+bun run android:sync
+Push-Location android
+.\gradlew.bat assembleDebug
+Pop-Location
+```
+
+The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. The Android project packages the same generated HTML as the Cloudflare Worker. Set `TINY_CLASH_API_ORIGIN` to the deployed Worker’s HTTPS origin to enable online play. Without it the APK can play solo. The Worker recognizes the app origin `https://tiny-clash.localhost` and uses a separate HttpOnly cookie for the Android session.
+
 ## Tests
-`bun run test` / `npm test` (Node 22+ for `node:sqlite`) checks game rules, rematch, password hashing, auth/session behavior, real SQLite schema, idempotent statistics, rankings and keyset pagination. The tests use Node SQLite with a D1-shaped adapter, not a live D1 binding. `bun run build` generates the deployable HTML. Cloudflare live deployment, Wrangler integration, load testing and SvelteKit compilation have not been verified in this environment. Rate limiting is approximate; public competitive deployment needs stronger anti-boosting/account-abuse controls. Font files still use Google Fonts and system fallback; no external backend service is required.
+`bun run test` / `npm test` (Node 22+ for `node:sqlite`) checks game rules, rematch, password hashing, auth/session behavior, real SQLite schema, idempotent statistics, rankings and keyset pagination. The tests use Node SQLite with a D1-shaped adapter, not a live D1 binding. `bun run build` generates the deployable HTML. Cloudflare live deployment, Wrangler integration, load testing and SvelteKit compilation have not been verified in this environment. Rate limiting is approximate; public competitive deployment needs stronger anti-boosting/account-abuse controls. Fredoka and Nunito are bundled locally as Latin variable WOFF2 fonts. Their SIL Open Font Licenses are in `public/fonts`.

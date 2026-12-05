@@ -8,7 +8,23 @@ else if(hero==='paper')body=`<g stroke="${outline}" stroke-width="2.7" stroke-li
 else if(hero==='scissors')body=`<g stroke="${outline}" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"><path d="M43 99l-4 10m41-10 4 10" fill="none"/><path d="M52 65 26 15q-3-6 4-4l39 40 12 15Z" fill="#cedce0"/><path d="M70 65 96 15q3-6-4-4L53 51 41 65Z" fill="#e1ebee"/><path d="M31 17l20 30m40-30L71 47" stroke="#f9ffff" stroke-width="3"/><path d="M42 60Q22 60 22 81t19 21q20 0 20-21T42 60ZM80 60Q60 60 60 81t20 21q20 0 20-21T80 60Z" fill="#f2a7a7"/><circle cx="41" cy="81" r="10" fill="#fff6ea"/><circle cx="81" cy="81" r="10" fill="#fff6ea"/><circle cx="61" cy="57" r="6.5" fill="#e9c47b"/></g>${face(61,40,mood,.63)}`;
 else body=`<g stroke="#b1a28b" stroke-width="2" stroke-dasharray="5 5"><path d="M24 79Q16 51 36 31Q61 13 86 32Q105 50 100 80Q95 102 61 102Q29 102 24 79Z" fill="#e7decc"/></g><text x="61" y="77" text-anchor="middle" font-size="43" font-weight="900" fill="#b1a28b">?</text>`;
 return `<svg class="mascot ${hero==='mystery'?'mystery':''}" viewBox="0 0 122 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><ellipse cx="61" cy="112" rx="38" ry="5" fill="#4f4130" opacity=".10"/>${body}</svg>`}
-export function initGame(root){const $=id=>root.querySelector('#'+id);const all=q=>root.querySelectorAll(q);let state=newGame(),selected=null,skill=null,committed=null,busy=false,view='menu',serial=0,dialog=null,lastHero='rock',audio=null,audioOutput=null,online=false,socket=null,roomCode='',roomWaiting=false,rivalReady=false,finishing=false,matchId=null,opponent='Guest',rivalRematch=false,rematchRequested=false,duelSummary=null,user=null,accountBusy=false,accountEpoch=0,profileCursor=null;const soloHistory=[];let muted=false;try{muted=localStorage.getItem('tc-muted')==='true'}catch{};const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;const wait=ms=>new Promise(r=>setTimeout(r,reduced()?Math.min(ms,40):ms));
+const icon=name=>`<svg class="lucide" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
+
+export function initGame(root,{androidApiOrigin=''}={}){
+const native=window.Capacitor?.isNativePlatform?.()===true;
+const apiOrigin=native?androidApiOrigin:location.origin;
+const deployed=()=>Boolean(apiOrigin)&&apiOrigin!=='null';
+const apiUrl=path=>new URL('/api/'+path,apiOrigin);
+const request=async(path,options)=>{
+ try{return await fetch(apiUrl(path),{credentials:native?'include':'same-origin',signal:AbortSignal.timeout?.(15000),...options});}
+ catch{throw Error('Cannot reach the online server. Check your connection and try again.');}
+};
+const connect=path=>{
+ const url=apiUrl(path);
+ url.protocol=url.protocol==='https:'?'wss:':'ws:';
+ return new WebSocket(url);
+};
+const $=id=>root.querySelector('#'+id);const all=q=>root.querySelectorAll(q);let state=newGame(),selected=null,skill=null,committed=null,busy=false,view='menu',serial=0,dialog=null,lastHero='rock',audio=null,audioOutput=null,online=false,socket=null,roomCode='',roomWaiting=false,rivalReady=false,finishing=false,matchId=null,opponent='Guest',rivalRematch=false,rematchRequested=false,duelSummary=null,user=null,accountBusy=false,accountEpoch=0,profileCursor=null;const soloHistory=[],duelSkillHistory=[];let muted=false;try{muted=localStorage.getItem('tc-muted')==='true'}catch{};const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;const wait=ms=>new Promise(r=>setTimeout(r,reduced()?Math.min(ms,40):ms));
 function sound(kind){if(muted)return;try{if(!audioOutput){
  audio??=new (window.AudioContext||window.webkitAudioContext)();
  const volume=audio.createGain();
@@ -20,20 +36,82 @@ function sound(kind){if(muted)return;try{if(!audioOutput){
  volume.connect(compressor).connect(audio.destination);
  audioOutput=volume;
 }if(audio.state==='suspended')audio.resume();const t=audio.currentTime;function note(f,to,at,d=.16,amp=.075,type='sine'){const o=audio.createOscillator(),g=audio.createGain();o.type=type;o.frequency.setValueAtTime(f,t+at);o.frequency.exponentialRampToValueAtTime(to,t+at+d);g.gain.setValueAtTime(.001,t+at);g.gain.linearRampToValueAtTime(amp,t+at+.008);g.gain.exponentialRampToValueAtTime(.001,t+at+d);o.connect(g).connect(audioOutput);o.start(t+at);o.stop(t+at+d+.01)}function noise(at,d,amp){const buf=audio.createBuffer(1,Math.ceil(audio.sampleRate*d),audio.sampleRate),data=buf.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*(1-i/data.length);const n=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain();n.buffer=buf;f.type='lowpass';f.frequency.value=1400;g.gain.value=amp;n.connect(f).connect(g).connect(audioOutput);n.start(t+at)}switch(kind){case 'hit':noise(0,.1,.13);note(220,70,0,.16,.13,'triangle');note(400,125,.035,.10,.055);break;case 'hurt':noise(0,.15,.18);note(145,48,0,.22,.14,'triangle');note(380,190,.08,.16,.06);break;case 'shield':note(900,380,0,.18,.09,'triangle');note(1200,700,.05,.22,.04);break;case 'slash':noise(0,.09,.10);noise(.13,.09,.10);note(900,220,0,.1,.08);note(1100,300,.13,.1,.08);break;case 'trap':note(310,160,0,.13,.08);note(260,130,.09,.15,.08,'triangle');break;case 'heal':[523,659,784,1047].forEach((f,i)=>note(f,f*1.02,i*.075,.23,.06));break;case 'rematch':note(587,660,0,.12);note(784,880,.13,.2);break;case 'sudden-death':note(185,82,0,.42,.10,'triangle');note(294,294,.19,.23,.055);note(440,440,.34,.27,.06);break;case 'reverse':note(440,880,0,.15);note(880,440,.12,.17);break;case 'gamble':for(let i=0;i<5;i++)note(300+i*100,200+i*100,i*.045,.06,.05,'triangle');break;case 'mimic':note(430,570,0,.13);note(570,430,.13,.13);break;case 'win':[523,659,784,1047].forEach((f,i)=>note(f,f,i*.11,.32,.075));break;case 'lose':note(392,330,0,.19);note(330,196,.17,.28);break;case 'draw':note(330,350,0,.13);note(350,330,.12,.13);break;default:note(530,720,0,.075,.04);}}catch{}}
-function soundUI(){const b=root.querySelector('[data-action=sound]');b.textContent=muted?'♪̸':'♪';b.setAttribute('aria-pressed',String(!muted));b.title=muted?'Sound off':'Sound on'}
-function show(name){view=name;$('account-chip').disabled=name==='battle'||(name==='result'&&online);['menu','battle','result','tournament'].forEach(id=>$(id).classList.toggle('hidden',id!==name))}
-function close(){dialog=null;$('dialog').classList.add('hidden')}
-function open(type){dialog=type;$('dialog').classList.remove('hidden');$('dialog-body').innerHTML=type==='help'?`<h2 id="dialog-title">How to play</h2><p>Three little heroes. One clever duel.</p><ul><li>Rock beats Scissors, Scissors beats Paper, and Paper beats Rock.</li><li>Win a round to deal 20 damage. Both fighters start at 100 HP.</li><li>Gain 1 energy each round (maximum 5). Pick one special or universal skill before clashing.</li><li>In solo battles, the rival starts with 1 energy and gains 1 bonus energy at the start of every third round.</li><li>Three wins in a row add 10 damage. From round 11, base damage doubles.</li><li>First to reach zero HP loses.</li></ul><button class="primary" data-action="close">Got it!</button>`:`<h2 id="dialog-title">A little breather.</h2><p>Your tiny heroes can wait a moment.</p><button class="primary" data-action="close">Resume duel</button><button class="text-btn" data-action="home">Leave to main menu</button>`;root.querySelector('.modal .close').focus()}
+function soundUI(){
+ const button=root.querySelector('[data-action=sound]');
+ if(!button)return;
+ button.textContent=muted?'Off':'On';
+ button.setAttribute('aria-pressed',String(!muted));
+}
+function openSettings(){
+ dialog='settings';
+ $('dialog-body').innerHTML='<h2 id="dialog-title">Settings</h2><div class="setting-row"><span>Sound</span><button class="small-btn" data-action="sound" aria-label="Sound"></button></div>';
+ $('dialog').classList.remove('hidden');
+ soundUI();
+ root.querySelector('[data-action=sound]').focus();
+}
+function show(name){
+ view=name;
+ const duel=name==='battle';
+ const subpage=duel||name==='profile-screen'||name==='tournament';
+ $('subpage-header').classList.toggle('hidden',!subpage);
+ $('subpage-title').textContent=duel?'Duel':name==='tournament'?'Tournament':'Profile';
+ $('subpage-back').dataset.action=duel?'leave-duel':name==='tournament'?'tournament-back':'home';
+ $('subpage-back').setAttribute('aria-label','Back to main menu');
+ $('duel-pause').classList.toggle('hidden',!duel);
+ for(const id of ['menu','battle','result','tournament','profile-screen'])$(id).classList.toggle('hidden',id!==name);
+}
+let signOutTrigger,guideTrigger;
+function close(){
+ const settings=dialog==='settings',signOut=dialog==='signout',editingProfile=dialog==='edit-profile',help=dialog==='help';
+ dialog=null;
+ $('dialog').classList.add('hidden');
+ if(settings)root.querySelector('[data-action=settings]').focus();
+ if(signOut){signOutTrigger?.focus();signOutTrigger=null;}
+ if(editingProfile)$('edit-profile')?.focus();
+ if(help){guideTrigger?.focus();guideTrigger=null;}
+}
+function open(type){dialog=type;$('dialog').classList.remove('hidden');$('dialog-body').innerHTML=type==='cancel-tournament'?`<h2 id="dialog-title">Cancel tournament?</h2><p>The room will be removed for everyone.</p><button class="primary" data-action="close">Keep tournament</button><button class="secondary-btn" data-action="confirm-cup-cancel">Cancel tournament</button>`:type==='leave-duel'?`<h2 id="dialog-title">Leave duel?</h2><p>${online?'Leaving will end this online duel.':'Your current duel progress will be lost.'}</p><button class="primary" data-action="close">Keep playing</button><button class="text-btn" data-action="home">Leave to main menu</button>`:`<h2 id="dialog-title">A little breather.</h2><p>Your tiny heroes can wait a moment.</p><button class="primary" data-action="close">Resume duel</button><button class="text-btn" data-action="home">Leave to main menu</button>`;root.querySelector('.modal .close').focus()}
 function commit(){committed=online?null:enemyMove(state,Math.random,soloHistory)}
 function setMsg(a,b){$('battle-message').textContent=a;$('battle-detail').textContent=b}
 function renderScore(score=state,names=['YOU','RIVAL']){
  $('p-score-name').textContent=names[0];
- $('e-score-name').textContent=names[1];for(const [prefix,s] of [['p',score.player],['e',score.enemy]]){$(prefix+'-health').style.width=s.hp+'%';$(prefix+'-health-text').textContent=s.hp+'/100';$(prefix+'-energy').innerHTML=Array.from({length:5},(_,i)=>`<i class="${i<s.energy?'on':''}"></i>`).join('');$(prefix+'-energy').setAttribute('aria-label',`${s.energy} of 5 energy`)}$('round-number').textContent=String(score.round).padStart(2,'0');$('energy-label').textContent=score.player.energy+' / 5 energy';const suddenDeath=score.round>=DOUBLE_DAMAGE_ROUND;$('battle-arena').classList.toggle('sudden-death',suddenDeath);$('damage-multiplier').classList.toggle('hidden',!suddenDeath);let tags=[];if(score.player.locked)tags.push(names[0]+' skills locked');if(score.enemy.locked)tags.push(names[1]+' skills locked');if(score.player.streak)tags.push(names[0]+' streak: '+score.player.streak+'/3');$('status-row').innerHTML=tags.map(t=>`<span>${t}</span>`).join('')}
-function renderFighters(ph=selected,eh=null,pm='happy',em='happy'){$('p-fighter').innerHTML=mascot(ph||'mystery',pm);$('e-fighter').innerHTML=mascot(eh||'mystery',em)}
-function renderControls(){$('choices').innerHTML=heroes.map((h,i)=>`<button class="choice ${h===selected?'selected':''}" style="--tint:${HEROES[h].tint}" data-hero="${h}" aria-pressed="${h===selected}" ${busy?'disabled':''}>${mascot(h)}<div><strong>${HEROES[h].name}</strong><small>${HEROES[h].type} · ${i+1}</small></div></button>`).join('');const options=[selected?HEROES[selected].skill:'special',...universal];$('skills').innerHTML=options.map(k=>{const sk=SKILLS[k]||{name:'Hero skill',icon:'✦',cost:0,desc:'Pick a hero to unlock its special ability.'};const cooldown=k==='mimic'?state.player.mimicCooldown:0;const ready=cooldown?`Ready in ${cooldown} round${cooldown===1?'':'s'}`:'';const disabled=busy||k==='special'||!eligible(state.player,selected,k);return `<button class="skill ${skill===k?'selected':''}" data-skill="${k}" title="${ready||sk.desc}" aria-label="${sk.name}, ${sk.cost||'no'} energy. ${ready||sk.desc}" aria-pressed="${skill===k}" ${disabled?'disabled':''}><span class="skill-icon">${sk.icon}</span><strong>${sk.name}</strong><small>${ready||(k==='special'?'—':'ϟ '+sk.cost)}</small></button>`}).join('');$('skill-detail').textContent=skill?SKILLS[skill].desc:state.player.locked?`Paper Trap! Skills locked for ${Number(state.player.locked)} more round${Number(state.player.locked)===1?'':'s'}.`:'Choose one skill, or save your energy for later.';$('clash').disabled=busy||!selected;$('clash').innerHTML=busy?(online?'Waiting / clashing… <span>✦</span>':'Clashing… <span>✦</span>'):'Clash! <span>↗</span>'}
+ $('e-score-name').textContent=names[1];
+ for(const [prefix,side,name] of [['p',score.player,names[0]],['e',score.enemy,names[1]]]){
+  $(prefix+'-health').style.width=side.hp+'%';
+  $(prefix+'-health-text').textContent=side.hp+'/100';
+  const shieldHp=side.shieldRounds>0?side.shieldHp??0:0;
+  const shield=$(prefix+'-shield');
+  shield.style.left=Math.max(0,side.hp-shieldHp)+'%';
+  shield.style.width=shieldHp+'%';
+  const track=$(prefix+'-health-track');
+  const shieldLabel=shieldHp?`${shieldHp} shield HP · ${side.shieldRounds} rounds left`:'';
+  track.setAttribute('aria-label',`${name}: ${side.hp} of 100 HP${shieldLabel?', '+shieldLabel:''}`);
+  track.title=shieldLabel;
+  const energy=$(prefix+'-energy');
+  energy.innerHTML=Array.from({length:5},(_,index)=>`<i class="${index<side.energy?'on':''}"></i>`).join('');
+  energy.setAttribute('aria-label',`${name}: ${side.energy} of 5 energy`);
+  const streak=$(prefix+'-streak'),ready=side.streak>=3;
+  streak.innerHTML=Array.from({length:3},(_,index)=>`<i class="${index<side.streak?'on':''}"></i>`).join('');
+  streak.toggleAttribute('data-ready',ready);
+  streak.setAttribute('aria-label',`${name}: ${ready?'+10 damage ready for the next winning attack':`${side.streak} of 3 streak points`}`);
+ }
+ $('round-number').textContent=String(score.round).padStart(2,'0');
+ $('energy-label').textContent=score.player.energy+' / 5 energy';
+ const suddenDeath=score.round>=DOUBLE_DAMAGE_ROUND;
+ $('battle-arena').classList.toggle('sudden-death',suddenDeath);
+ $('damage-multiplier').classList.toggle('hidden',!suddenDeath);
+ let tags=[];for(const [name,side] of [[names[0],score.player],[names[1],score.enemy]]){
+ const fighter=$(side===score.player?'p-fighter':'e-fighter');
+ fighter.toggleAttribute('data-shield-active',side.shieldHp>0&&side.shieldRounds>0);
+ fighter.toggleAttribute('data-slash-active',side.slashRounds>0);
+ fighter.toggleAttribute('data-silenced',side.locked>0);
+ if(side.locked)tags.push(`${name} skills locked · ${side.locked}r`);
+}$('status-row').innerHTML=tags.map(t=>`<span>${esc(t)}</span>`).join('')}
+function renderFighters(ph=selected,eh=null,pm='happy',em='happy'){$('p-mascot').innerHTML=mascot(ph||'mystery',pm);$('e-mascot').innerHTML=mascot(eh||'mystery',em)}
+function renderControls(){$('choices').innerHTML=heroes.map((h,i)=>`<button class="choice ${h===selected?'selected':''}" style="--tint:${HEROES[h].tint}" data-hero="${h}" aria-pressed="${h===selected}" ${busy?'disabled':''}>${mascot(h)}<div><strong>${HEROES[h].name}</strong><small>${HEROES[h].type} · ${i+1}</small></div></button>`).join('');$('skills').innerHTML=skillCards(state.player,selected,skill,'data-skill',busy);$('skill-detail').textContent=skillDescription(state.player,selected,skill);$('clash').disabled=busy||!selected;$('clash').innerHTML=busy?`${online?'Waiting / clashing…':'Clashing…'} ${icon('loader-circle')}`:`Clash! ${icon('arrow-up-right')}`}
 function choose(h){if(busy||view!=='battle')return;selected=h;if(skill&&!eligible(state.player,h,skill))skill=null;lastHero=h;sound('pick');renderFighters();renderControls();setMsg('Ready to clash?','Pick a skill or go straight into battle.')}
 function chooseSkill(k){if(busy||view!=='battle'||!eligible(state.player,selected,k)||!SKILLS[k])return;skill=skill===k?null:k;sound('pick');renderFighters();renderControls();}
-function start(network=false){if(!network)disconnect();finishing=false;rivalReady=false;rivalRematch=false;rematchRequested=false;duelSummary=null;serial++;state=newGame();if(!network)state.enemy.energy=1;soloHistory.length=0;selected=null;skill=null;busy=false;lastHero='rock';commit();close();show('battle');renderScore();renderFighters();renderControls();setMsg('Choose your tiny hero!','Your rival is waiting for your move.');$('p-fighter').className=$('e-fighter').className='fighter';clearSkillCards();$('skill-history').classList.add('hidden');$('skill-history').open=false;$('skill-history-items').replaceChildren();sound('pick')}
+function start(network=false){if(!network)disconnect();finishing=false;rivalReady=false;rivalRematch=false;rematchRequested=false;duelSummary=null;serial++;state=newGame();if(!network)state.enemy.energy=1;soloHistory.length=0;selected=null;skill=null;busy=false;lastHero='rock';commit();close();show('battle');renderScore();renderFighters();renderControls();setMsg('Choose your tiny hero!','Your rival is waiting for your move.');$('p-fighter').className=$('e-fighter').className='fighter';clearSkillCards();duelSkillHistory.length=0;renderSkillHistory(duelSkillHistory);sound('pick')}
 function home(){tournament.stop();disconnect();serial++;busy=false;clearSkillCards();close();show('menu')}
 function floatDamage(target,txt){const n=document.createElement('div');n.className='float-dmg';n.textContent=txt;$(target).append(n)}
 async function clash(){if(busy||!selected||view!=='battle'||dialog)return;busy=true;if(online){renderControls();setMsg('Move locked!','Waiting for your friend to clash…');send({type:'move',round:state.round,hero:selected,skill});return}return animateRound(resolveRound(state,{hero:selected,skill},committed))}
@@ -50,6 +128,104 @@ function skillArtwork(key){
  };
  return `<svg viewBox="0 0 64 64" aria-hidden="true" stroke="${outline}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">${artwork[key]}</svg>`;
 }
+function skillCardArtwork(key){
+ const scenes={
+  reverse:'<path fill="#bba6e0" d="M9 24C11 12 21 7 30 8l-2-5 13 9-14 6 3-5c-8 0-13 4-15 11z"/><path fill="#f4cd83" d="M55 37c-2 12-12 17-21 16l2 4-13-8 14-6-3 5c8 0 13-4 15-11z"/><rect x="8" y="25" width="20" height="17" rx="5" fill="#e9ddf5" transform="rotate(-10 18 33)"/><path fill="#ad9bcc" d="M12 35q4-8 8-6 4 1 4 7l-10 2z"/><rect x="37" y="18" width="20" height="17" rx="5" fill="#fff0c6" transform="rotate(10 47 27)"/><path fill="#f5d38a" d="M44 21l6 1 2 3-1 7-9-1z"/><path fill="none" d="m47 26 3 .5"/>',
+  heal:'<path fill="#a7806a" d="M26 7h12v11H26z"/><path fill="#fff5e9" d="M24 17h16v6l9 13c6 10 1 17-7 17H22c-8 0-13-7-7-17l9-13z"/><path fill="#f0a9b4" d="M17 37q9-5 16 0t14 0l3 7q1 9-8 9H22q-10-1-8-9z"/><path d="M26 44h12m-6-6v12" stroke="#fff9ef"/><path d="M12 17v10m-5-5h10m35-7v6m-3-3h6" fill="none"/>',
+  gamble:'<path d="M7 45h11M5 36h7m37 12h9" fill="none"/><path fill="#edb765" d="m13 23 16-10 17 12-17 12z"/><path fill="#f8d88f" d="m13 23 16 14v16L13 40z"/><path fill="#ffe9ae" d="m29 37 17-12v19l-17 9z"/><path d="M29 24h.1m-10 6h.1m4 9h.1m12 1h.1m5-7h.1m0 11h.1" stroke-width="3.5"/><path fill="#faf0fa" d="m45 14 7-4 6 5-6 5z"/>',
+  shield:'<path fill="#9f94bd" d="M9 48q6-10 15-7l9 10H9z"/><path fill="#bce5ee" d="M32 8 51 16v14c0 10-7 17-19 23-12-6-19-13-19-23V16z"/><path fill="#e5f7f6" d="M32 17 43 22v8c0 6-4 11-11 15-7-4-11-9-11-15v-8z"/><path d="M32 24v12m-6-6h12m18 5v8m-4-4h8" fill="none"/>',
+  slash:'<path fill="#ffd7de" d="M9 39Q30 12 55 10 36 22 18 48Z"/><path fill="#f3a5ba" d="M18 48q20-24 41-25-20 15-31 28z"/><path fill="#fff2e4" d="m14 14 3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/><path d="m43 45 7-5m-7 12 10-4" fill="none"/>',
+  trap:'<path fill="#e6c375" d="M15 21l17 9 17-9v21l-17 10-17-10z"/><path fill="#fff0b7" d="m15 21 17-9 17 9-17 9z"/><path fill="#fff7d8" d="m6 16 16-7 10 3-17 9zm26-4 11-4 15 8-9 5z"/><rect x="26" y="28" width="12" height="12" rx="3" fill="#c2addc"/><path d="m29 31 6 6m0-6-6 6" fill="none"/>',
+  mimic:'<path fill="#f4d58d" d="M10 40c0-9 7-15 15-15s15 6 15 15-6 13-15 13-15-4-15-13z"/><path fill="#c7b6e6" d="M29 29c0-9 7-15 15-15s15 6 15 15-6 13-15 13-15-4-15-13z"/><path d="M19 39h.1m10 0h.1m-8 5q3 3 6 0m12-16h.1m10 0h.1m-8 5q3 3 6 0M15 16l4-5m3 9 5-2" fill="none"/>',
+  special:'<path fill="#dfd3ec" d="M9 42q1-13 10-16 7-4 14 5l5 16H11z"/><path fill="#f6db9b" d="M27 40q1-11 9-16 7-4 16 4l4 17H28z"/><path fill="#fff4c9" d="m32 8 3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/>'
+ };
+ return `<svg class="skill-illustration" viewBox="0 0 64 58" aria-hidden="true" stroke="${outline}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="32" cy="53" rx="24" ry="3" fill="#403a3620" stroke="none"/>${scenes[key]}</svg>`;
+}
+function skillEnergy(cost){
+ return `<span class="skill-energy" role="img" aria-label="${cost} energy"><svg viewBox="0 0 16 20" aria-hidden="true"><path d="M8.7 1 2 11h5l-.5 8 7.5-11H9z"/></svg>${cost}</span>`;
+}
+function guideSkills(keys){
+ return `<ul class="guide-skills">${keys.map(key=>{
+  const {name,cost,desc}=SKILLS[key];
+  return `<li>${skillCardArtwork(key)}<div><div class="guide-skill-name"><strong>${name}</strong>${skillEnergy(cost)}</div><p>${desc}</p></div></li>`;
+ }).join('')}</ul>`;
+}
+function openGuide(trigger){
+ guideTrigger=trigger;
+ dialog='help';
+ const items=entries=>`<ul class="guide-rules">${entries.map(([symbol,heading,detail])=>
+  `<li>${icon(symbol)}<div><strong>${heading}</strong><p>${detail}</p></div></li>`).join('')}</ul>`;
+ const pages=[
+  ['Duel basics',items([
+   ['swords','Rock, Paper, Scissors','Rock beats Scissors, Scissors beats Paper, and Paper beats Rock. Matching heroes draw.'],
+   ['heart-pulse','Health and damage','Both fighters start with 100 HP. A round win normally deals 20 damage. The first fighter reduced to 0 HP loses.'],
+   ['zap','Energy and skills','Gain 1 energy each round, up to 5. You can use one skill per round. The solo rival starts with 1 energy and gains an extra point at the start of every third round.']
+  ])],
+  ['Streak & sudden death',items([
+   ['chart-no-axes-column','Charge a streak','Three consecutive wins fill the purple dots next to your energy. A loss or draw clears a partial streak.'],
+   ['swords','Use a charged strike','Glowing dots mean your next winning attack gets +10 damage. A full charge stays ready through a draw or loss.'],
+   ['trophy',`Round ${DOUBLE_DAMAGE_ROUND} onward`,'Base damage doubles from 20 to 40.']
+  ])],
+  ['Universal skills',guideSkills(universal)],
+  ['Hero skills',guideSkills(['shield','slash','trap'])]
+ ];
+ $('dialog-body').innerHTML=`<h2 id="dialog-title">How to play</h2>
+  <div id="guide-pages" class="guide-pages" tabindex="0" aria-label="Swipe or use arrow keys to turn pages">
+   ${pages.map(([title,content])=>`<section class="guide-page" aria-label="${title}"><h3>${title}</h3>${content}</section>`).join('')}
+  </div>
+  <div class="guide-nav">
+   <button id="guide-prev" class="small-btn" type="button">${icon('arrow-left')} Previous</button>
+   <span id="guide-position" role="status"></span>
+   <button id="guide-next" class="small-btn" type="button">Next ${icon('arrow-right')}</button>
+  </div>`;
+ $('dialog').classList.remove('hidden');
+ const track=$('guide-pages'),prev=$('guide-prev'),next=$('guide-next'),position=$('guide-position');
+ let page=0;
+ const sync=()=>{
+  page=Math.min(pages.length-1,Math.max(0,Math.round(track.scrollLeft/track.clientWidth)||0));
+  prev.disabled=page===0;
+  next.disabled=page===pages.length-1;
+  const count=`${page+1} / ${pages.length}`;
+  if(position.textContent!==count)position.textContent=count;
+ };
+ const move=step=>{
+  const target=Math.min(pages.length-1,Math.max(0,page+step));
+  track.scrollTo({left:target*track.clientWidth,behavior:reduced()?'instant':'smooth'});
+ };
+ prev.addEventListener('click',()=>move(-1));
+ next.addEventListener('click',()=>move(1));
+ track.addEventListener('scroll',sync,{passive:true});
+ track.addEventListener('keydown',event=>{
+  if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
+  event.preventDefault();
+  move(event.key==='ArrowLeft'?-1:1);
+ });
+ sync();
+ track.focus();
+}
+function skillDescription(side,hero,selected){
+ if(side.locked)return `Paper Trap! Skills locked for ${side.locked} more round${side.locked===1?'':'s'}.`;
+ if(selected)return SKILLS[selected].desc;
+ if(hero)return SKILLS[HEROES[hero].skill].desc;
+ return 'Choose one skill, or save your energy for later.';
+}
+function skillCards(side,hero,selected,attribute,busy=false){
+ const special=HEROES[hero]?.skill??'special';
+ const groups=[universal.filter(key=>key!=='mimic'),[special,'mimic']];
+ return groups.map((group,index)=>`<div class="skill-row" role="group" aria-label="${index?'Special skill and Mimic':'Universal skills'}">${group.map(key=>{
+  const card=SKILLS[key];
+  const name=card?.name??'Hero skill';
+  const cooldown=key==='mimic'?side.mimicCooldown??0:0;
+  const detail=cooldown?`Ready in ${cooldown} round${cooldown===1?'':'s'}`:card?.desc??'Pick a hero to unlock its special ability.';
+  const cost=card?`${card.cost} energy.`:'';
+  const available=card&&eligible(side,hero,key);
+  return `<button class="skill skill-card" type="button" ${attribute}="${key}" data-card="${key}" ${available?'':'data-muted-card'} title="${detail}" aria-label="${name}. ${cost} ${detail}" aria-pressed="${key===selected}" ${busy||!available?'disabled':''}>
+   ${card?skillEnergy(card.cost):''}
+   ${skillCardArtwork(key)}<strong>${name}</strong>
+   ${cooldown?`<small class="skill-cooldown">${cooldown} round${cooldown===1?'':'s'} left</small>`:''}
+  </button>`;
+ }).join('')}</div>`).join('');
+}
 function showFighterEffect(target,key,label){
  const effect=document.createElement('div');
  effect.className='fighter-effect fighter-effect-'+key;
@@ -64,62 +240,32 @@ function clearSkillCards(){
  row.classList.add('hidden');
  row.classList.remove('leaving');
  row.replaceChildren();
+ for(const effect of root.querySelectorAll('.fighter-effect, .float-dmg'))effect.remove();
 }
 function dismissSkillCards(){
  $('skill-reveal').classList.add('leaving');
 }
-function revealSkillCards(result,names=['You','Rival']){
+function revealSkillCards(result){
  const row=$('skill-reveal');
- row.innerHTML=[[result.ps,names[0],'player'],[result.es,names[1],'enemy']].map(([key,label,side])=>{
+ row.innerHTML=[[result.ps,'player'],[result.es,'enemy']].map(([key,side])=>{
   if(!key)return '';
-  const {name,desc}=SKILLS[key];
-  return `<div class="clash-skill clash-skill-${side}"><small>${esc(label)}</small>${skillArtwork(key)}<strong>${name}</strong><span>${desc}</span><b class="clash-skill-effect"></b></div>`;
+  return `<div class="clash-skill clash-skill-${side}">${skillCardArtwork(key)}<strong>${SKILLS[key].name}</strong></div>`;
  }).join('');
  row.classList.remove('hidden');
 }
-function showSkillEffects(result){
- const {winner,combo,pHeal,eHeal,ps,es,damageBreakdown:hit}=result;
- const pWon=winner==='player';
- for(const [key,side,won,heal] of [[ps,'player',pWon,pHeal],[es,'enemy',!pWon,eHeal]]){
-  if(!key)continue;
-  const effect=root.querySelector('.clash-skill-'+side+' .clash-skill-effect');
-  if(key==='heal'){
-   effect.textContent=heal?`+${heal} HP`:'HP already full';
-  }else if(key==='mimic'){
-   effect.textContent='Draw';
-  }else if(key==='reverse'){
-   effect.textContent=result.reversed?'Winning rules reversed':'Reverse canceled';
-  }else if(hit){
-   const base=combo?`(${hit.baseDamage} + 10)`:hit.baseDamage;
-   const multiplier=won?hit.attackMultiplier:hit.defenseMultiplier;
-   if((key==='slash'&&won)||key==='gamble'){
-    const incoming=!won&&hit.attackMultiplier>1?`${base} × ${hit.attackMultiplier}`:base;
-    const total=won?hit.beforeShield/hit.defenseMultiplier:hit.beforeShield;
-    effect.textContent=`${incoming} × ${multiplier} = ${total} damage`;
-   }else if(key==='shield'&&!won){
-    effect.textContent=hit.afterShield===0?'Immune':`${hit.beforeShield} → ${hit.afterShield} damage`;
-   }else if(key==='trap'&&won){
-    effect.textContent=side==='player'?'Rival skills locked for 2 rounds':'Your skills locked for 2 rounds';
-   }
-  }
- }
+function rememberSkills(history,result){
+ history.push({round:result.state.round,ps:result.ps,es:result.es});
+ if(history.length>3)history.shift();
 }
-function updateSkillHistory(result){
- $('skill-history-title').textContent=`Round ${result.state.round} skills`;
- const items=$('skill-history-items');
- items.replaceChildren();
- for(const [key,label,side] of [[result.ps,'You','player'],[result.es,'Rival','enemy']]){
-  const entry=document.createElement('p');
-  if(key){
-   const effect=root.querySelector('.clash-skill-'+side+' .clash-skill-effect').textContent;
-   entry.innerHTML=skillArtwork(key);
-   entry.append(`${label}: ${SKILLS[key].name}${effect?' \u00b7 '+effect:''}`);
-  }else{
-   entry.textContent=`${label}: No skill`;
-  }
-  items.append(entry);
+function renderSkillHistory(history,names=['Your','Rival']){
+ for(const [id,key,name] of [['p-skill-history','ps',names[0]],['e-skill-history','es',names[1]]]){
+  const list=$(id);
+  list.setAttribute('aria-label',`${name} · last three rounds`);
+  list.innerHTML=history.map(entry=>{
+   const skill=SKILLS[entry[key]]?.name;
+   return `<li aria-label="Round ${entry.round}: ${skill??'No skill'}"><span class="skill-history-round">R${entry.round}</span>${skill?skillCardArtwork(entry[key]):''}<span>${skill??'—'}</span></li>`;
+  }).join('');
  }
- $('skill-history').classList.remove('hidden');
 }
 function renderRoundImpact(result){
  if(result.winner!=='draw'){
@@ -130,10 +276,13 @@ function renderRoundImpact(result){
   if(result.damage)$(target).classList.add('hit');
   floatDamage(target,result.damage?'−'+result.damage+' HP':'Immune');
   const hit=result.damageBreakdown;
+  if(hit?.afterShield<hit?.beforeShield)$(target).classList.add('shield');
+  const bonus=hit?.bonusDamage??0;
   const multiplier=(hit?.attackMultiplier??1)*(hit?.defenseMultiplier??1);
-  if(result.damage&&(result.combo||multiplier>1)){
+  if(result.damage&&(result.combo||multiplier>1||bonus)){
    const labels=[];
    if(result.combo)labels.push('Critical +10');
+   if(bonus)labels.push('Double Slash +'+bonus);
    if(multiplier>1)labels.push('\u00d7'+multiplier+' damage');
    showFighterEffect(target,'impact',labels.join(' \u00b7 '));
   }
@@ -147,15 +296,15 @@ arena.before(arenaHome);
 function restoreArena(){
  if(arena.previousSibling!==arenaHome)arenaHome.after(arena);
 }
-function renderCupArena(slot,{score,names,shown,result,phase,message,detail}){
+function renderCupArena(slot,{score,names,shown,result,phase,message,detail,history}){
  if(arena.parentElement!==slot)slot.append(arena);
  renderScore(score,names);
  setMsg(message,detail);
  $('p-fighter').className=$('e-fighter').className='fighter';
- $('skill-history').classList.add('hidden');
+ renderSkillHistory(history,names);
  clearSkillCards();
  renderFighters(...shown);
- if(phase==='reveal'&&(result.ps||result.es))revealSkillCards(result,names);
+ if(phase==='reveal'&&(result.ps||result.es))revealSkillCards(result);
  if(phase==='impact'){
   if(result.ps==='shield')$('p-fighter').classList.add('shield');
   if(result.es==='shield')$('e-fighter').classList.add('shield');
@@ -211,8 +360,8 @@ async function animateRound(result){
  if(result.reversed)detail+=' Rules reversed!';
  if(result.ps==='heal')detail+=` You healed +${result.pHeal} HP.`;
  if(result.es==='heal')detail+=` Rival healed +${result.eHeal} HP.`;
- if(hasSkills)showSkillEffects(result);
- updateSkillHistory(result);
+ rememberSkills(duelSkillHistory,result);
+ renderSkillHistory(duelSkillHistory);
  state=result.state;
  renderScore();
  setMsg(msg,detail);
@@ -246,7 +395,7 @@ function renderRematch(){
  const button=$('rematch-btn');
  button.disabled=!available||rematchRequested;
  button.classList.toggle('rematch-invite',available&&rivalRematch&&!rematchRequested);
- button.textContent=!available?'Rematch unavailable':rematchRequested?'Waiting for friend…':rivalRematch?'Accept rematch ✦':'Request rematch ↻';
+ button.innerHTML=!available?'Rematch unavailable':rematchRequested?'Waiting for friend…':rivalRematch?`Accept rematch ${icon('check')}`:`Request rematch ${icon('rotate-ccw')}`;
  $('rematch-status').textContent=!available?'Your friend disconnected.':rematchRequested?'Request sent. Waiting for your friend.':rivalRematch?`${opponent} wants another duel!`:'';
 }
 function renderDuelSummary(summary){
@@ -255,24 +404,31 @@ function renderDuelSummary(summary){
  $('result-subtitle').textContent=`${summary.ranked?'Ranked':'Casual'} duel · ${state.round} rounds`;
  $('duel-score').innerHTML=players.map((player,index)=>`<article class="duel-player ${player.won?'duel-winner':''}"><span class="duel-outcome">${player.won?'Winner':'Runner-up'}</span>${mascot(player.hero,player.won?'happy':'sad')}<strong>${esc(player.name)}</strong><small>${index===0?'You':'Friend'}</small><b>${player.score}</b><span>Rounds won</span>${summary.ranked?`<span class="duel-points">+${player.points} ranked points</span>`:''}</article>`).join('');
 }
+let toastTimer;
+function toast(message){
+ const region=$('game-toast');
+ clearTimeout(toastTimer);
+ region.textContent=message;
+ toastTimer=setTimeout(()=>{region.textContent='';},3200);
+}
+async function copyToClipboard(value,message){
+ try{
+  await navigator.clipboard.writeText(value);
+  toast(message);
+ }catch{toast('Could not copy. Try again.');}
+}
 async function shareDuel(){
  if(!duelSummary)return;
  const [a,b]=duelSummary.players;
  const [winner,loser]=a.won?[a,b]:[b,a];
  const text=`${winner.name} won against ${loser.name} in Tiny Clash!
 Rounds won: ${winner.score}–${loser.score}. Play Tiny Clash with a friend!`;
- const url=new URL(location.pathname,location.origin).href;
- const status=$('share-status');
- status.classList.remove('hidden');
+ const url=new URL(location.pathname,apiOrigin).href;
  try{
   if(navigator.share)await navigator.share({title:'Tiny Clash duel',text,url});
-  else{
-   await navigator.clipboard.writeText(`${text}
-${url}`);
-   status.textContent='Result and game link copied!';
-  }
+  else await copyToClipboard(`${text}\n${url}`,'Result and game link copied!');
  }catch(error){
-  if(error.name!=='AbortError')status.textContent='Could not share the result. Try again.';
+  if(error.name!=='AbortError')toast('Could not share the result. Try again.');
  }
 }
 function finish(won,summary){
@@ -282,25 +438,90 @@ function finish(won,summary){
  $('result').classList.toggle('friend-result',online);
  for(const id of ['rematch-btn','rematch-status'])$(id).classList.toggle('hidden',!online);
  for(const id of ['duel-score','share-result'])$(id).classList.toggle('hidden',!duelSummary);
- $('share-status').textContent='';
- $('share-status').classList.add('hidden');
  for(const id of ['result-art','result-stats'])$(id).classList.toggle('hidden',!!duelSummary);
  if(online)renderRematch();
  if(duelSummary)renderDuelSummary(duelSummary);
  else{$('result-art').innerHTML=mascot(lastHero,won?'happy':'sad');$('result-title').textContent=won?'You win!':'Oh, pebbles!';$('result-subtitle').textContent=won?'A little hero with a very big heart. Well played!':'Even tiny heroes need another try sometimes.';$('result-stats').innerHTML=[[state.round,'Total rounds'],[state.stats.won,'Rounds won'],[state.stats.damage,'Damage dealt'],[state.stats.skills,'Skills used']].map(([n,l])=>`<div class="stat"><strong>${n}</strong>${l}</div>`).join('');}
  try{const old=JSON.parse(localStorage.getItem('tc-stats')||'{"matches":0,"wins":0}');localStorage.setItem('tc-stats',JSON.stringify({matches:(old.matches||0)+1,wins:(old.wins||0)+(won?1:0)}))}catch{}
  if(!won)sound('lose');if(won){sound('win');if(!online&&!reduced())for(let i=0;i<22;i++){const n=document.createElement('i');n.className='confetti';n.style.cssText=`background:${['#f4c66a','#b6adcf','#f2a7a7','#8bc9a0'][i%4]};--x:${Math.round((Math.random()-.5)*380)}px;--y:${Math.round(50+Math.random()*300)}px;--r:${Math.round(Math.random()*540)}deg`; $('result-art').append(n)}}}
+let duelInvites=[],invitedFriend='',multiplayerTab='friends';
 function updateRoomButton(){
  const button=root.querySelector('[data-action=online]');
- button.innerHTML=roomCode?'View room <span>♡</span>':'Play with a friend <span>♡</span>';
+ const count=user?duelInvites.length:0;
+ button.innerHTML=`${roomCode?'View room':'Play with a friend'} ${icon('users-round')}${!roomCode&&count?`<span class="online-invite-count" aria-label="${count} duel invitations">${count}</span>`:''}`;
 }
-function disconnect(){finishing=false;matchId=null;online=false;rivalReady=false;roomCode='';roomWaiting=false;updateRoomButton();if(socket){const old=socket;socket=null;old.close()}$('room-indicator').classList.add('hidden');$('replay-btn').classList.remove('hidden');$('rematch-btn').classList.add('hidden');$('rematch-status').classList.add('hidden')}
+function disconnect(){finishing=false;matchId=null;online=false;rivalReady=false;roomCode='';roomWaiting=false;invitedFriend='';updateRoomButton();if(socket){const old=socket;socket=null;old.close()}$('room-indicator').classList.add('hidden');$('replay-btn').classList.remove('hidden');$('rematch-btn').classList.add('hidden');$('rematch-status').classList.add('hidden')}
 function send(data){if(socket?.readyState===1)socket.send(JSON.stringify({...data,matchId}))}
 function renderPendingRoom(){
- $('dialog-body').innerHTML=roomWaiting?`<h2 id="dialog-title">Waiting for a friend</h2><p>Share this room code.</p><div class="room-code">${roomCode}</div><button class="secondary-btn" data-action="copy-room">Copy code</button><p id="room-message" role="status">Waiting for player 2…</p><button class="text-btn" data-action="leave-room">Leave room</button>`:`<h2 id="dialog-title">Connecting to room</h2><p id="room-message" role="status">Connecting…</p><button class="text-btn" data-action="leave-room">Cancel connection</button>`;
+ const details=invitedFriend?`<p>Invitation sent to <strong>${esc(invitedFriend)}</strong>.</p>`:
+  `<p>Share this room code.</p><div class="room-code">${roomCode}</div><button class="secondary-btn" data-action="copy-room">${icon('copy')} Copy code</button>`;
+ $('dialog-body').innerHTML=roomWaiting?`<h2 id="dialog-title">Waiting for a friend</h2>${details}<p id="room-message" role="status">Waiting for player 2…</p><button class="text-btn" data-action="leave-room">Leave room</button>`:
+  '<h2 id="dialog-title">Connecting to room</h2><p id="room-message" role="status">Connecting…</p><button class="text-btn" data-action="leave-room">Cancel connection</button>';
 }
-function multiplayer(){dialog='online';$('dialog').classList.remove('hidden');if(socket){renderPendingRoom();return}$('dialog-body').innerHTML=`<div class="eyebrow">PLAY TOGETHER</div><h2 id="dialog-title">Tiny friends!</h2><p>Create a private room or enter your friend's code.</p><p class="tiny-note">${user?'Signed in as '+esc(user.username):'Playing as Guest'} · Ranked when both players have accounts.</p><button class="primary" data-action="create-room">Create room ✦</button><div class="room-divider">or join a friend</div><input id="join-code" class="room-input" maxlength="5" placeholder="ROOM CODE" autocomplete="off" aria-label="Room code"><button class="secondary-btn" data-action="join-room">Join room →</button><p id="room-message" role="status"></p>`;if(location.protocol==='file:')$('room-message').textContent='Online mode requires the Cloudflare Worker deployment.'}
-function connectRoom(create){if(!['http:','https:'].includes(location.protocol)){$('room-message').textContent='Online mode requires a deployed Cloudflare Worker.';return}const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const code=create?Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>alphabet[n&31]).join(''):$('join-code').value.trim().toUpperCase();if(!/^[A-HJ-NP-Z2-9]{5}$/.test(code)){$('room-message').textContent='Enter a valid 5-character room code.';return}disconnect();roomCode=code;const ws=new WebSocket(`${location.protocol==='https:'?'wss:':'ws:'}//${location.host}/api/room/${code}?mode=${create?'create':'join'}`);socket=ws;updateRoomButton();renderPendingRoom();ws.onmessage=async e=>{if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==='waiting'){
+async function refreshDuelInvites(){
+ if(!user||!deployed())return;
+ const account=user.id;
+ try{
+  const {invites}=await api('duel-invites');
+  if(user?.id!==account)return;
+  duelInvites=invites;
+  updateRoomButton();
+  const list=$('duel-invites');
+  if(dialog!=='online'||!list)return;
+  const html=invites.length?`<h3>Duel invitations</h3>${invites.map(invite=>`
+   <div class="friend-row"><strong>${esc(invite.username)}</strong><button class="small-btn" data-action="accept-duel" data-code="${esc(invite.code)}">Accept ${icon('arrow-right')}</button></div>`).join('')}`:'';
+  if(list.dataset.content!==html){list.innerHTML=html;list.dataset.content=html;}
+ }catch{}
+}
+async function showDuelFriends(panel){
+ if(!user){
+  panel.innerHTML=`<p>Sign in to choose a friend and send a duel invitation.</p><button class="secondary-btn" data-action="login-form">Sign in</button>`;
+  return;
+ }
+ panel.innerHTML='<div id="duel-invites" aria-live="polite"></div><div id="duel-friends"><p role="status">Loading friends…</p></div>';
+ refreshDuelInvites();
+ const list=$('duel-friends');
+ try{
+  const {players}=await api('friends');
+  if(dialog!=='online'||!list.isConnected)return;
+  const friends=players.filter(player=>player.following&&player.followsYou);
+  list.innerHTML=friends.length?`<h3>Your friends</h3>${friends.map(friend=>`
+   <div class="friend-row"><div><strong>${esc(friend.username)}</strong><small class="${friend.online?'friend-online':''}">${friend.online?'Online':'Offline'}</small></div>
+   <button class="small-btn" data-action="invite-duel" data-friend="${esc(friend.username)}" aria-label="Invite ${esc(friend.username)}">Invite ${icon('swords')}</button></div>`).join('')}`:
+   profileEmpty('users-round','No mutual friends yet. Follow each other to send a duel invitation.');
+ }catch(error){
+  if(dialog==='online'&&list.isConnected)list.innerHTML=`<p role="status">${esc(error.message)}</p><button class="secondary-btn" data-action="multiplayer-friends">Try again</button>`;
+ }
+}
+function multiplayer(tab=multiplayerTab){
+ multiplayerTab=tab;
+ dialog='online';
+ $('dialog').classList.remove('hidden');
+ if(socket){renderPendingRoom();return;}
+ $('dialog-body').innerHTML=`<h2 id="dialog-title">Play together</h2>
+ <nav class="profile-tabs multiplayer-tabs" aria-label="Multiplayer">
+ <button data-action="multiplayer-friends" ${tab==='friends'?'aria-current="page"':''}>${icon('users-round')} Friends</button>
+ <button data-action="multiplayer-room" ${tab==='room'?'aria-current="page"':''}>${icon('swords')} Room</button>
+ </nav><section id="multiplayer-panel"></section><p id="room-message" role="status"></p>`;
+ const panel=$('multiplayer-panel');
+ if(tab==='friends'){showDuelFriends(panel);return;}
+ panel.innerHTML=`<p>Create a private room or enter your friend's code.</p><p class="tiny-note">${user?'Signed in as '+esc(user.username):'Playing as Guest'} · Ranked when both players have accounts.</p>
+ <button class="primary" data-action="create-room">Create room ${icon('users-round')}</button><div class="room-divider">or join a friend</div>
+ <input id="join-code" class="room-input" maxlength="5" placeholder="ROOM CODE" autocomplete="off" aria-label="Room code"><button class="secondary-btn" data-action="join-room">Join room ${icon('arrow-right')}</button>`;
+ if(!deployed())$('room-message').textContent='Online mode requires the Cloudflare Worker deployment.';
+}
+function connectRoom(create,{friend='',joinCode=''}={}){
+ if(!deployed()){$('room-message').textContent='Online server is not configured.';return}
+ const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+ const code=create?Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>alphabet[n&31]).join(''):(joinCode||$('join-code')?.value||'').trim().toUpperCase();
+ if(!/^[A-HJ-NP-Z2-9]{5}$/.test(code)){$('room-message').textContent='Enter a valid 5-character room code.';return}
+ disconnect();
+ roomCode=code;
+ invitedFriend=friend;
+ const params=new URLSearchParams({mode:create?'create':'join'});
+ if(friend)params.set('friend',friend);
+ const ws=connect(`room/${code}?${params}`);
+ socket=ws;updateRoomButton();renderPendingRoom();ws.onmessage=async e=>{if(socket!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return}if(m.type==='waiting'){
  roomWaiting=true;
  if(dialog==='online')renderPendingRoom();
  }else if(m.type==='start'){online=true;roomWaiting=false;matchId=m.matchId;opponent=m.opponent;start(true);state=m.state;renderScore();renderControls();$('room-indicator').textContent='Online · '+code;$('room-indicator').classList.remove('hidden');$('replay-btn').classList.add('hidden');setMsg('A new duel begins!', 'Playing against '+opponent+'. Choose your tiny hero.')}else if(m.type==='ready'&&m.round===state.round){rivalReady=m.ready;renderControls();if(!busy&&rivalReady)setMsg('Your friend is ready!','Choose your hero and lock in your move.')}else if(m.type==='rematch'&&m.matchId===matchId){const incoming=m.rival&&!rivalRematch&&!m.you;
@@ -310,21 +531,270 @@ function connectRoom(create){if(!['http:','https:'].includes(location.protocol))
   renderRematch();
   if(incoming)sound('rematch');
  }
- }else if(m.type==='result'&&m.matchId===matchId&&m.result.state.round===state.round){finishing=m.result.done;close();await animateRound(m.result)}else if(m.type==='error'){const msg=m.message;if(view==='battle'&&online){busy=false;renderControls();setMsg('Oops!',msg)}else if(view==='result'&&online){rematchRequested=false;renderRematch();$('rematch-status').textContent=msg;}else if($('room-message'))$('room-message').textContent=msg}else if(m.type==='left'){if(!online)return;if(view==='result'||finishing){$('rematch-btn').disabled=true;$('rematch-status').textContent='Your friend left the room.';}else{home();multiplayer();$('room-message').textContent='Your friend left the room.'}}};ws.onerror=()=>{if(socket===ws&&$('room-message'))$('room-message').textContent='Cannot connect. Start the Cloudflare Worker first.'};ws.onclose=()=>{if(socket!==ws)return;socket=null;if(online&&(view==='result'||finishing)){$('rematch-btn').disabled=true;$('rematch-status').textContent='Your friend disconnected.';}if(online&&view!=='result'&&!finishing){home();multiplayer();$('room-message').textContent='Connection closed. Join or create a new room.'}else if(!online&&$('room-message'))$('room-message').textContent=$('room-message').textContent==='Connecting…'?'Could not connect to room.':$('room-message').textContent};}
-function click(e){const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;if(b.dataset.hero)return choose(b.dataset.hero);if(b.dataset.skill)return chooseSkill(b.dataset.skill);switch(b.dataset.action){case 'start':start();break;case 'rematch':if(online&&socket?.readyState===1&&view==='result'){rematchRequested=true;renderRematch();send({type:'rematch'});}break;case 'share-result':shareDuel();break;case 'account':if(view==='menu'||(view==='result'&&!online))showAccount();break;case 'leaderboard':showLeaderboard();break;case 'login-form':authForm(false);break;case 'register-form':authForm(true);break;case 'logout':logout();break;case 'history-more':loadProfile(true);break;case 'profile':loadProfile();break;case 'online':multiplayer();break;case 'tournament':disconnect();close();tournament.open();break;case 'create-room':connectRoom(true);break;case 'join-room':connectRoom(false);break;case 'copy-room':navigator.clipboard?.writeText(roomCode).then(()=>{if($('room-message'))$('room-message').textContent='Room code copied!'}).catch(()=>{});break;case 'home':home();break;case 'help':open('help');break;case 'pause':if(!busy){if(online){open('pause');$('dialog-body').querySelector('p').textContent='Online battles cannot be paused for your friend.'}else open('pause')};break;case 'leave-room':disconnect();multiplayer();break;case 'close':close();break;case 'sound':muted=!muted;try{localStorage.setItem('tc-muted',String(muted))}catch{}soundUI();sound('pick');break;case 'clash':clash();break;}}
+ }else if(m.type==='result'&&m.matchId===matchId&&m.result.state.round===state.round){finishing=m.result.done;close();await animateRound(m.result)}else if(m.type==='error'){const msg=m.message;if(view==='battle'&&online){busy=false;renderControls();setMsg('Oops!',msg)}else if(view==='result'&&online){rematchRequested=false;renderRematch();$('rematch-status').textContent=msg;}else if($('room-message'))$('room-message').textContent=msg}else if(m.type==='left'){if(!online)return;if(view==='result'||finishing){$('rematch-btn').disabled=true;$('rematch-status').textContent='Your friend left the room.';}else{home();multiplayer();$('room-message').textContent='Your friend left the room.'}}};ws.onerror=()=>{if(socket===ws&&$('room-message'))$('room-message').textContent='Cannot connect. Check your connection and try again.'};ws.onclose=()=>{if(socket!==ws)return;socket=null;roomCode='';roomWaiting=false;invitedFriend='';updateRoomButton();if(dialog==='online'&&multiplayerTab==='friends')refreshDuelInvites();if(online&&(view==='result'||finishing)){$('rematch-btn').disabled=true;$('rematch-status').textContent='Your friend disconnected.';}if(online&&view!=='result'&&!finishing){home();multiplayer();$('room-message').textContent='Connection closed. Join or create a new room.'}else if(!online&&$('room-message'))$('room-message').textContent=$('room-message').textContent==='Connecting…'?'Could not connect to room.':$('room-message').textContent};}
+function click(e){const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;if(b.dataset.hero)return choose(b.dataset.hero);if(b.dataset.skill)return chooseSkill(b.dataset.skill);switch(b.dataset.action){case 'start':start();break;case 'rematch':if(online&&socket?.readyState===1&&view==='result'){rematchRequested=true;renderRematch();send({type:'rematch'});}break;case 'share-result':shareDuel();break;case 'account':if(view==='menu')showAccount();break;case 'settings':openSettings();break;case 'leaderboard':showLeaderboard();break;case 'login-form':authForm('login');break;case 'register-form':authForm('register');break;case 'logout':confirmLogout(b);break;case 'confirm-logout':logout(b);break;case 'history-more':loadProfile(true);break;case 'profile':loadProfile();break;case 'edit-profile':editProfile();break;case 'friends':openFriends();break;case 'follow':changeFollow(b);break;case 'online':multiplayer('friends');break;case 'multiplayer-friends':multiplayer('friends');break;case 'multiplayer-room':multiplayer('room');break;case 'invite-duel':connectRoom(true,{friend:b.dataset.friend});break;case 'accept-duel':connectRoom(false,{joinCode:b.dataset.code});break;case 'tournament':disconnect();close();tournament.open();break;case 'create-room':connectRoom(true);break;case 'join-room':connectRoom(false);break;case 'copy-room':copyToClipboard(roomCode,'Room code copied!');break;case 'home':home();break;case 'confirm-cup-cancel':if(dialog==='cancel-tournament'){close();tournament.cancel();}break;case 'tournament-back':if(!tournament.back())home();break;case 'leave-duel':open('leave-duel');break;case 'help':openGuide(b);break;case 'pause':if(!busy){if(online){open('pause');$('dialog-body').querySelector('p').textContent='Online battles cannot be paused for your friend.'}else open('pause')};break;case 'leave-room':disconnect();multiplayer();break;case 'close':close();break;case 'sound':muted=!muted;try{localStorage.setItem('tc-muted',String(muted))}catch{}soundUI();sound('pick');break;case 'clash':clash();break;}}
 function key(e){if(e.key==='Escape'&&dialog){close();return}if(dialog||view!=='battle'||busy||e.ctrlKey||e.metaKey||e.altKey)return;if(['1','2','3'].includes(e.key)){e.preventDefault();choose(heroes[Number(e.key)-1])}else if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();clash()}}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const deployed=()=>location.protocol==='https:'||location.protocol==='http:';
-async function api(path,body){if(!deployed())throw Error('Accounts and rankings require the Cloudflare deployment.');const res=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',credentials:'same-origin',...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});let data;try{data=await res.json()}catch{throw Error('Cloudflare API unavailable.')}if(!res.ok)throw Error(data.error||'Something went wrong.');return data;}
-function updateAccount(){ $('account-chip').textContent=user?'♡ '+user.username:'♡ Guest';}
-function accountDialog(html){dialog='account';accountEpoch++;$('dialog').classList.remove('hidden');$('dialog-body').innerHTML=html;return accountEpoch;}
-function current(epoch){return dialog==='account'&&epoch===accountEpoch;}
-function showAccount(){if(user)return loadProfile();accountDialog(`<div class="eyebrow">TINY DUEL CLUB</div><h2 id="dialog-title">Hello, little hero!</h2><p>Play as a guest, or create an account to save online matches and climb the global leaderboard.</p><button class="primary" data-action="register-form">Create account ✦</button><button class="secondary-btn" data-action="login-form">Sign in</button><button class="text-btn" data-action="close">Continue as guest</button>`);}
-function authForm(register){const epoch=accountDialog(`<div class="eyebrow">TINY DUEL CLUB</div><h2 id="dialog-title">${register?'Join the club!':'Welcome back!'}</h2><form class="account-form" id="auth-form"><label>Username<input name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" autocomplete="username" placeholder="LittleHero"></label><label>Password<input name="password" type="password" minlength="6" maxlength="128" required autocomplete="${register?'new-password':'current-password'}" placeholder="At least 6 characters"></label>${register?'<p class="tiny-note">No email needed. Password recovery is not available yet.</p>':''}<button type="submit" class="primary">${register?'Create account':'Sign in'} ✦</button><p id="account-message" role="status" class="tiny-note"></p></form><button class="text-btn" data-action="${register?'login-form':'register-form'}">${register?'Already a member? Sign in':'New here? Create an account'}</button>`);$('auth-form').addEventListener('submit',async e=>{e.preventDefault();if(accountBusy)return;accountBusy=true;const form=e.currentTarget,button=form.querySelector('button');button.disabled=true;try{const values=Object.fromEntries(new FormData(form));const data=await api('auth/'+(register?'register':'login'),values);user=data.user;updateAccount();if(current(epoch))loadProfile();}catch(e){if(current(epoch))$('account-message').textContent=e.message}finally{accountBusy=false;button.disabled=false;}});}
-async function logout(){if(accountBusy)return;accountBusy=true;try{await api('auth/logout',{});user=null;updateAccount();if(dialog==='account')showAccount();}catch(e){if($('account-message'))$('account-message').textContent=e.message}finally{accountBusy=false}}
+async function api(path,body){if(!deployed())throw Error('Accounts and rankings require the Cloudflare deployment.');const res=await request(path,{method:body===undefined?'GET':'POST',...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});let data;try{data=await res.json()}catch{throw Error('Cloudflare API unavailable.')}if(!res.ok)throw Error(data.error||'Something went wrong.');return data;}
+function updateAccount(){
+ const button=$('account-chip');
+ $('account-name').textContent=user?.username??'Guest';
+ $('account-avatar').innerHTML=user?mascot(user.avatar??'rock'):icon('user-round');
+ button.setAttribute('aria-label',user?'Profile: '+user.username:'Guest');
+ if(user)button.removeAttribute('aria-haspopup');
+ else button.setAttribute('aria-haspopup','dialog');
+}
+function accountBody(){return $(dialog==='account'?'dialog-body':'profile-body');}
+function accountDialog(html,modal=!user){
+ accountEpoch++;
+ if(!modal){
+  close();
+  show('profile-screen');
+  accountBody().innerHTML=html;
+ }else{
+  dialog='account';
+  accountBody().innerHTML=html.replace('id="profile-title"','id="dialog-title"');
+  $('dialog').classList.remove('hidden');
+  root.querySelector('.modal .close').focus();
+ }
+ return accountEpoch;
+}
+function current(epoch){return (dialog==='account'||view==='profile-screen')&&epoch===accountEpoch;}
+function showAccount(){if(user)return loadProfile();authForm('login');}
+function authForm(mode){
+ const register=mode==='register',login=mode==='login';
+ const title=login?'Sign in':'Create account';
+ const email='<label>Email<input type="email" name="email" maxlength="254" required autocomplete="email"></label>';
+ const username=register
+  ?'<label>Username<input name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" autocomplete="username"></label>'
+  :'<label>Username or email<input name="username" required maxlength="254" autocomplete="username"></label>';
+ const password=`<label>Password<input name="password" type="password" minlength="6" maxlength="128" required autocomplete="${login?'current-password':'new-password'}"></label>`;
+ const epoch=accountDialog(`<div class="eyebrow">TINY DUEL CLUB</div><h2 id="profile-title">${title}</h2>
+ <form class="account-form" id="auth-form">
+ ${register?email:''}${username}${password}
+ <button type="submit" class="primary">${title}</button>
+ <p id="auth-message" role="status" class="tiny-note"></p></form>
+ <button class="secondary-btn" data-action="${login?'register-form':'login-form'}">${login?'Create account':'Back to sign in'}</button>
+`,true);
+ $('auth-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(accountBusy)return;
+  accountBusy=true;
+  const form=event.currentTarget,button=form.querySelector('button');
+  button.disabled=true;
+  try{
+   const values=Object.fromEntries(new FormData(form));
+   const data=await api('auth/'+mode,values);
+   user=data.user;
+   updateAccount();
+   reportPresence();
+   if(current(epoch))loadProfile();
+  }catch(error){
+   if(current(epoch))$('auth-message').textContent=error.message;
+  }finally{
+   accountBusy=false;
+   button.disabled=false;
+  }
+ });
+}
+function confirmLogout(trigger){
+ if(!user||accountBusy)return;
+ signOutTrigger=trigger;
+ dialog='signout';
+ $('dialog-body').innerHTML=`<h2 id="dialog-title">Sign out?</h2><p>You’ll need to sign in again to access your profile.</p>
+ <button class="primary" data-action="confirm-logout">${icon('log-out')} Sign out</button>
+ <button class="secondary-btn" data-action="close" id="cancel-signout">Cancel</button>
+ <p id="signout-error" class="tiny-note" role="status"></p>`;
+ $('dialog').classList.remove('hidden');
+ $('cancel-signout').focus();
+}
+async function logout(button){
+ if(accountBusy||dialog!=='signout')return;
+ accountBusy=true;
+ button.disabled=true;
+ try{
+  await api('auth/logout',{});
+  user=null;
+  updateAccount();
+  duelInvites=[];
+  updateRoomButton();
+  close();
+  if(view==='profile-screen'){show('menu');showAccount();}
+ }catch(error){
+  if(dialog==='signout')$('signout-error').textContent=error.message;
+ }finally{
+  accountBusy=false;
+  button.disabled=false;
+ }
+}
+function profileEmpty(symbol,message){
+ return `<p class="profile-empty">${icon(symbol)} <span>${message}</span></p>`;
+}
 function historyRows(rows){return rows.map(r=>`<div class="history-row"><span class="match-outcome ${r.won?'won':'lost'}">${r.won?'WIN':'LOSS'}</span><div><strong>vs. ${esc(r.opponent)}</strong><small>${new Date(r.ended_at).toLocaleDateString()} · ${r.rounds} rounds · ${r.ranked?'Ranked':'Casual'}</small></div><span>${r.damage} dmg</span></div>`).join('')}
-async function loadProfile(more=false){if(!user)return showAccount();const epoch=more?accountEpoch:accountDialog('<h2 id="dialog-title">Your little profile</h2><p>Loading your adventures…</p>');if(more&&!profileCursor)return;const btn=$('history-more');if(btn)btn.disabled=true;try{const data=await api('profile'+(more?'?before='+encodeURIComponent(profileCursor):''));if(!current(epoch))return;profileCursor=data.next;if(more){$('history-list').insertAdjacentHTML('beforeend',historyRows(data.history));$('history-more').classList.toggle('hidden',!profileCursor);$('history-more').disabled=false;return;}const p=data.profile;$('dialog-body').innerHTML=`<div class="eyebrow">YOUR LITTLE PROFILE</div><div class="profile-mascot">${mascot('rock')}</div><h2 id="dialog-title">${esc(p.username)}</h2><p class="tiny-note">Member since ${new Date(p.created_at).toLocaleDateString()}</p><div class="profile-stats"><div><strong>${p.played}</strong>Duels</div><div><strong>${p.wins}</strong>Wins</div><div><strong>${p.played?Math.round(100*p.wins/p.played):0}%</strong>Win rate</div><div><strong>${p.points}</strong>Points</div></div><h3>Match history</h3><div id="history-list" class="history-list">${data.history.length?historyRows(data.history):'<p class="tiny-note">No completed online duels yet.</p>'}</div><button id="history-more" class="secondary-btn ${profileCursor?'':'hidden'}" data-action="history-more">More matches</button><p class="tiny-note">Solo and abandoned duels are not saved. Ranked wins earn 3 points.</p><button class="text-btn" data-action="leaderboard">Global leaderboard ☆</button><button class="text-btn" data-action="logout">Sign out</button><p id="account-message" role="status" class="tiny-note"></p>`;}catch(e){if(current(epoch)){if(more){if(btn)btn.disabled=false;$('account-message').textContent=e.message;}else $('dialog-body').innerHTML=`<h2 id="dialog-title">Oops, little hero!</h2><p>${esc(e.message)}</p><button class="secondary-btn" data-action="logout">Sign out</button><p id="account-message" role="status"></p>`;}}}
-async function showLeaderboard(){const epoch=accountDialog('<div class="eyebrow">GLOBAL RANKINGS</div><h2 id="dialog-title">Tiny champions!</h2><p>Loading leaderboard…</p>');try{const {players}=await api('leaderboard');if(!current(epoch))return;$('dialog-body').innerHTML=`<div class="eyebrow">GLOBAL RANKINGS</div><h2 id="dialog-title">Tiny champions!</h2><p>Top 100 · 3 points per ranked win · Both players must have accounts.</p><div class="history-list">${players.length?players.map((p,i)=>`<div class="leader-row ${user?.username===p.username?'my-rank':''}"><span class="rank ${i<3?'podium':''}">${i+1}</span><div><strong>${esc(p.username)}</strong><small>${p.wins} wins / ${p.played} ranked</small></div><strong>${p.points} <small>pts</small></strong></div>`).join(''):'<p>No ranked players yet. The first tiny champion awaits!</p>'}</div><p class="tiny-note">Rankings refresh approximately every 30 seconds.</p><button class="secondary-btn" data-action="${user?'profile':'account'}">${user?'My profile':'Join the club'}</button>`;}catch(e){if(current(epoch))$('dialog-body').innerHTML=`<h2 id="dialog-title">Leaderboard unavailable</h2><p>${esc(e.message)}</p>`;}}
-const tournament=initTournament(root,{show,mascot,sound,esc,renderCupArena,restoreArena,dismissSkillCards});
-if(deployed())api('me').then(d=>{if(!accountBusy&&!user){user=d.user;updateAccount();}}).catch(()=>{});
-$('hero-mascots').innerHTML=['paper','rock','scissors'].map(h=>mascot(h)).join('');soundUI();root.addEventListener('click',click);document.addEventListener('keydown',key);return()=>{tournament.destroy();disconnect();serial++;root.removeEventListener('click',click);document.removeEventListener('keydown',key)}}
+function editProfile(){
+ if(!user||accountBusy||view!=='profile-screen')return;
+ dialog='edit-profile';
+ const avatar=user.avatar??'rock';
+ $('dialog-body').innerHTML=`<h2 id="dialog-title">Edit profile</h2>
+ <form id="profile-edit-form" class="account-form">
+  <label>Username<input name="username" required minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" value="${esc(user.username)}" autocomplete="username"></label>
+  <fieldset class="avatar-fieldset"><legend>Avatar</legend><div class="avatar-options">
+   ${['rock','scissors','paper'].map(hero=>`<label class="choice" style="--tint:${HEROES[hero].tint}">
+    <input type="radio" name="avatar" value="${hero}" ${hero===avatar?'checked':''}>
+    ${mascot(hero)}<strong>${HEROES[hero].type}</strong>
+   </label>`).join('')}
+  </div></fieldset>
+  <button class="primary" type="submit">Save changes</button>
+  <p id="profile-edit-error" role="status" class="tiny-note"></p>
+ </form>`;
+ $('dialog').classList.remove('hidden');
+ const form=$('profile-edit-form');
+ form.elements.username.focus();
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(accountBusy||dialog!=='edit-profile')return;
+  accountBusy=true;
+  const submit=form.querySelector('[type=submit]');
+  submit.disabled=true;
+  try{
+   const result=await api('profile',Object.fromEntries(new FormData(form)));
+   user=result.user;
+   updateAccount();
+   if(view==='profile-screen'){
+    $('profile-title').textContent=user.username;
+    $('profile-avatar').innerHTML=mascot(user.avatar);
+   }
+   if(dialog==='edit-profile')close();
+   toast('Profile updated.');
+  }catch(error){
+   if(dialog==='edit-profile')$('profile-edit-error').textContent=error.message;
+  }finally{
+   accountBusy=false;
+   submit.disabled=false;
+  }
+ });
+}
+function profileLayout(tab){
+ return accountDialog(`<div class="profile-banner"><div class="profile-mascot" id="profile-avatar">${mascot(user.avatar??'rock')}</div><div class="profile-identity">
+ <h2 id="profile-title">${esc(user.username)}</h2><p id="profile-member" class="tiny-note"></p>
+ </div><button class="icon-btn profile-edit" type="button" id="edit-profile" data-action="edit-profile" aria-label="Edit profile" title="Edit profile" aria-haspopup="dialog">${icon('pencil')}</button></div>
+ <nav class="profile-tabs" aria-label="Profile">
+ <button data-action="profile" ${tab==='summary'?'aria-current="page"':''}>${icon('chart-no-axes-column')} Summary</button>
+ <button data-action="friends" ${tab==='friends'?'aria-current="page"':''}>${icon('users-round')} Friends</button>
+ <button data-action="leaderboard" ${tab==='leaderboard'?'aria-current="page"':''}>${icon('trophy')} Leaderboard</button>
+ </nav><div id="profile-panel" class="profile-panel"></div>`);
+}
+async function loadProfile(more=false){
+ if(!user)return showAccount();
+ const epoch=more?accountEpoch:profileLayout('summary');
+ const panel=$('profile-panel');
+ if(!more)panel.innerHTML='<p role="status">Loading profile…</p>';
+ if(more&&!profileCursor)return;
+ const btn=$('history-more');
+ if(btn)btn.disabled=true;
+ try{
+  const data=await api('profile'+(more?'?before='+encodeURIComponent(profileCursor):''));
+  if(!current(epoch))return;
+  profileCursor=data.next;
+  if(more){
+   $('history-list').insertAdjacentHTML('beforeend',historyRows(data.history));
+   btn.classList.toggle('hidden',!profileCursor);
+   btn.disabled=false;
+   return;
+  }
+  const p=data.profile,rate=p.played?Math.round(100*p.wins/p.played):0;
+  if(!user.avatar){user.avatar=p.avatar;updateAccount();}
+  $('profile-avatar').innerHTML=mascot(user.avatar??'rock');
+  $('profile-member').textContent='Member since '+new Date(p.created_at).toLocaleDateString();
+  const stats=[['Duels',p.played],['Wins',p.wins],['Win rate',rate+'%'],['Ranked points',p.points]];
+  panel.innerHTML=`<div class="profile-stats">${stats.map(([label,value])=>`<div><small>${label}</small><strong>${value}</strong>${label==='Win rate'?`<meter min="0" max="100" value="${rate}" aria-label="Win rate"></meter>`:''}</div>`).join('')}</div>
+  <section class="profile-history"><h3>Match history</h3><div id="history-list" class="history-list">${data.history.length?historyRows(data.history):profileEmpty('swords','No completed online duels yet.')}</div>
+  <button id="history-more" class="secondary-btn ${profileCursor?'':'hidden'}" data-action="history-more">More matches</button></section>
+  <div class="profile-actions"><button class="text-btn" data-action="logout">${icon('log-out')} Sign out</button></div>
+  <p id="account-message" role="status" class="tiny-note"></p>`;
+ }catch(error){
+  if(!current(epoch))return;
+  if(btn){btn.disabled=false;$('account-message').textContent=error.message;}
+  else panel.innerHTML=`<p role="status">${esc(error.message)}</p><button class="secondary-btn" data-action="profile">Try again</button><button class="text-btn" data-action="logout">${icon('log-out')} Sign out</button><p id="account-message" role="status"></p>`;
+ }
+}
+let friendQuery='',friendRequest=0;
+function friendRows(players){
+ return players.map(player=>{
+  const mutual=player.following&&player.followsYou;
+  const relation=mutual?(player.online?'Online':'Offline'):player.following?'Following':player.followsYou?'Follows you':'';
+  return `<div class="friend-row"><div><strong>${esc(player.username)}</strong>${relation?`<small class="${player.online?'friend-online':''}">${relation}</small>`:''}</div>
+  <button class="small-btn" data-action="follow" data-username="${esc(player.username)}" data-follow="${!player.following}" aria-label="${player.following?'Unfollow':'Follow'} ${esc(player.username)}">${icon(player.following?'user-round-minus':'user-round-plus')} ${player.following?'Unfollow':player.followsYou?'Follow back':'Follow'}</button></div>`;
+ }).join('');
+}
+async function refreshFriends(){
+ const list=$('friends-list');
+ if(view!=='profile-screen'||!list)return;
+ const epoch=accountEpoch,attempt=++friendRequest,query=friendQuery;
+ try{
+  const requests=[api('friends')];
+  if(query)requests.push(api('friends?username='+encodeURIComponent(query)));
+  const [connections,search]=await Promise.all(requests);
+  if(!current(epoch)||attempt!==friendRequest)return;
+  const items=friendRows(connections.players)||profileEmpty('users-round','No connections yet. Find a player by username to get started.');
+  if(list.innerHTML!==items.trim())list.innerHTML=items;
+  const results=$('friend-results');
+  const found=!search?'':friendRows(search.players)||profileEmpty('search','No player found.');
+  if(results.innerHTML!==found.trim())results.innerHTML=found;
+  $('friend-message').textContent='';
+ }catch(error){
+  if(current(epoch)&&attempt===friendRequest)$('friend-message').textContent=error.message;
+ }
+}
+function openFriends(){
+ if(!user)return showAccount();
+ profileLayout('friends');
+ friendQuery='';
+ $('profile-panel').innerHTML=`<form id="friend-search" class="friend-search"><label for="friend-username">Find a player</label><div><input id="friend-username" name="username" placeholder="Username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" required><button class="small-btn" type="submit">${icon('search')} Search</button></div></form>
+ <div id="friend-results" aria-live="polite"></div><section class="profile-history"><h3>Connections</h3><p class="tiny-note">Follow each other to see online status.</p><div id="friends-list"></div></section><p id="friend-message" class="tiny-note" role="status"></p>`;
+ $('friend-search').addEventListener('submit',event=>{
+  event.preventDefault();
+  friendQuery=$('friend-username').value.trim();
+  refreshFriends();
+ });
+ refreshFriends();
+}
+async function changeFollow(button){
+ const epoch=accountEpoch;
+ button.disabled=true;
+ try{
+  await api('friends/follow',{username:button.dataset.username,follow:button.dataset.follow==='true'});
+  if(current(epoch))await refreshFriends();
+ }catch(error){
+  if(current(epoch)&&$('friend-message'))$('friend-message').textContent=error.message;
+ }finally{button.disabled=false;}
+}
+function reportPresence(){
+ if(user&&document.visibilityState==='visible')api('presence',{}).catch(()=>{});
+}
+function refreshSocial(){
+ if(document.visibilityState!=='visible')return;
+ reportPresence();
+ refreshFriends();
+ if(view==='menu'&&(dialog!=='online'||!$('duel-invites')))refreshDuelInvites();
+}
+const socialTimer=setInterval(refreshSocial,30000);
+const inviteTimer=setInterval(()=>{if(dialog==='online'&&$('duel-invites')&&document.visibilityState==='visible')refreshDuelInvites();},8000);
+document.addEventListener('visibilitychange',refreshSocial);
+async function showLeaderboard(){
+ if(!user)return showAccount();
+ const epoch=profileLayout('leaderboard');
+ const panel=$('profile-panel');
+ panel.innerHTML='<h3>Global leaderboard</h3><p role="status">Loading leaderboard…</p>';
+ try{
+  const {players}=await api('leaderboard');
+  if(!current(epoch))return;
+  panel.innerHTML=`<h3>Global leaderboard</h3><p class="tiny-note">Top 100 · 3 points per ranked win</p>
+  <div class="history-list">${players.length?players.map((p,i)=>`<div class="leader-row ${user.username===p.username?'my-rank':''}"><span class="rank ${i<3?'podium':''}">${i+1}</span><div><strong>${esc(p.username)}</strong><small>${p.wins} wins / ${p.played} ranked</small></div><strong>${p.points} <small>pts</small></strong></div>`).join(''):profileEmpty('trophy','No ranked players yet.')}</div>`;
+ }catch(error){
+  if(current(epoch))panel.innerHTML=`<h3>Global leaderboard</h3><p role="status">${esc(error.message)}</p><button class="secondary-btn" data-action="leaderboard">Try again</button>`;
+ }
+}
+const tournament=initTournament(root,{show,mascot,sound,esc,renderCupArena,restoreArena,dismissSkillCards,request,openSocket:connect,deployed,apiOrigin,icon,skillCards,skillDescription,rememberSkills,api,signedIn:()=>Boolean(user),toast,copyToClipboard,confirmCancel:()=>open('cancel-tournament'),closeCancel:()=>{if(dialog==='cancel-tournament')close();}});
+if(deployed())api('me').then(d=>{if(!accountBusy&&!user){user=d.user;updateAccount();reportPresence();refreshDuelInvites();}}).catch(()=>{});
+$('hero-mascots').innerHTML=['paper','rock','scissors'].map(h=>mascot(h)).join('');soundUI();root.addEventListener('click',click);document.addEventListener('keydown',key);return()=>{clearInterval(socialTimer);clearInterval(inviteTimer);document.removeEventListener('visibilitychange',refreshSocial);tournament.destroy();disconnect();serial++;root.removeEventListener('click',click);document.removeEventListener('keydown',key)}}

@@ -1,0 +1,2 @@
+ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE;
+CREATE UNIQUE INDEX users_email ON users(email);

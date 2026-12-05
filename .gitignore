@@ -4,6 +4,7 @@ build/
 dist/
 .output/
 .vite/
+# Generated web entry points. Keep source assets under public/.
 /public/index.html
 /tiny-clash.html
 .wrangler/
@@ -15,6 +16,7 @@ dist/
 !.env.example
 *.log
 coverage/
+/.playwright-cli/
 playwright-report/
 test-results/
 *.tsbuildinfo
