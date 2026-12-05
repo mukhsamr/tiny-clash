@@ -486,6 +486,7 @@
 .tc .profile-panel meter { display: block; width: 100%; height: 7px; }
 .tc .profile-history { margin-top: 18px; }
 .tc .profile-history h3 { margin: 0 0 8px; font-size: 16px; }
+.tc #history-more { margin-top: 12px; }
 .tc #profile-body .profile-empty { padding: 12px; margin: 0; background: #f7f0e5; border-radius: 12px; color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
 .tc .profile-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 12px; }
 .tc .profile-actions .text-btn { margin: 0; padding-inline: 0; }
@@ -498,6 +499,15 @@
 .tc .friend-row small { display: block; color: var(--muted); }
 .tc .friend-row .friend-online { color: #276742; font-weight: 800; }
 .tc .friend-online::before { content: '●'; margin-right: 4px; }
+.tc .friend-connections { padding: 12px; border: 1px solid #e5d9ed; border-radius: 16px; background: #f4edf7; }
+.tc .friend-connections h3 { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+.tc #friends-list { margin-top: 10px; }
+.tc #friends-list, .tc #friend-results { display: grid; gap: 6px; }
+.tc .profile-panel .friend-row { padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.tc .friend-identity { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.tc .friend-avatar { flex: 0 0 36px; height: 36px; border: 1px solid #e5d9ed; border-radius: 10px; background: #f4edf7; }
+.tc .friend-avatar .mascot { display: block; width: 100%; height: 100%; }
+.tc .profile-panel .friend-row .small-btn { flex: none; padding-inline: 8px; white-space: nowrap; }
 @container (max-width: 480px) {
   .tc .profile-panel .profile-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

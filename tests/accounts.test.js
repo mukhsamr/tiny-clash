@@ -32,19 +32,21 @@ test('mutual follows expose recent online sessions and unfollow removes visibili
   const players=async(path,actor)=>(await (await call(path,actor)).json()).players;
   assert.equal((await call('friends')).status,401);
   assert.equal((await call('friends/follow',a,{username:'Rocky',follow:true})).status,404);
+  assert.equal((await call('profile',b,{username:'Papy',avatar:'paper'})).status,200);
+  assert.deepEqual(await players('friends?username=Papy',a),[{username:'Papy',avatar:'paper',following:0,followsYou:0,online:0}]);
   await call('presence',b,{});
   await call('friends/follow',a,{username:'papy',follow:true});
   await call('friends/follow',a,{username:'Papy',follow:true});
-  assert.deepEqual(await players('friends',a),[{username:'Papy',following:1,followsYou:0,online:0}]);
+  assert.deepEqual(await players('friends',a),[{username:'Papy',avatar:'paper',following:1,followsYou:0,online:0}]);
   await call('friends/follow',b,{username:'Rocky',follow:true});
-  assert.deepEqual(await players('friends?username=Papy',a),[{username:'Papy',following:1,followsYou:1,online:1}]);
+  assert.deepEqual(await players('friends?username=Papy',a),[{username:'Papy',avatar:'paper',following:1,followsYou:1,online:1}]);
   db.prepare('UPDATE sessions SET seen_at=? WHERE user_id=?').run(Date.now()-76000,b.user.id);
   assert.equal((await players('friends',a))[0].online,0);
   await call('presence',b,{});
   await call('auth/logout',b,{});
   assert.equal((await players('friends',a))[0].online,0);
   await call('friends/follow',a,{username:'Papy',follow:false});
-  assert.deepEqual(await players('friends',a),[{username:'Papy',following:0,followsYou:1,online:0}]);
+  assert.deepEqual(await players('friends',a),[{username:'Papy',avatar:'paper',following:0,followsYou:1,online:0}]);
  }finally{db.close();}
 });
 test('registration requires a unique email and supports email and legacy username login',async()=>{

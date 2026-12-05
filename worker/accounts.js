@@ -186,7 +186,7 @@ export async function accountApi(req,env,ctx){const url=new URL(req.url),path=ur
    ?'u.id IN (SELECT followed_id FROM follows WHERE follower_id=? UNION SELECT follower_id FROM follows WHERE followed_id=?)'
    :'u.username=? AND u.id<>?';
   const rows=await env.DB.prepare(`
-   SELECT u.username, outgoing.follower_id IS NOT NULL AS following,
+   SELECT u.username, u.avatar, outgoing.follower_id IS NOT NULL AS following,
     incoming.follower_id IS NOT NULL AS followsYou,
     outgoing.follower_id IS NOT NULL AND incoming.follower_id IS NOT NULL AND EXISTS (
      SELECT 1 FROM sessions s WHERE s.user_id=u.id AND s.seen_at>? AND s.expires_at>?

@@ -8,7 +8,8 @@ if(apiOrigin&&(apiOrigin.protocol!=='https:'||apiOrigin.username||apiOrigin.pass
  throw Error('TINY_CLASH_API_ORIGIN must be an HTTPS origin');
 }
 const js=[engine,tournament,game].map(inlineModule).join('\n');
-const html=(styles,logo)=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fff8ef"><link rel="icon" type="image/svg+xml" href="${logo}"><title>Tiny Clash — Small heroes. Big battles.</title><style>html,body{margin:0;min-height:100%;background:#fff8ef}${styles}</style></head><body>${icons}${markup}<script type="module">${js}\ninitGame(document.getElementById('tiny-clash'),{androidApiOrigin:${JSON.stringify(apiOrigin?.origin??'')}});</script></body></html>`;
+const screenshotLibrary=await readFile(new URL(import.meta.resolve('html2canvas/dist/html2canvas.min.js')),'utf8');
+const html=(styles,logo)=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fff8ef"><link rel="icon" type="image/svg+xml" href="${logo}"><title>Tiny Clash — Small heroes. Big battles.</title><style>html,body{margin:0;min-height:100%;background:#fff8ef}${styles}</style></head><body>${icons}${markup}<script>${screenshotLibrary}</script><script type="module">${js}\ninitGame(document.getElementById('tiny-clash'),{androidApiOrigin:${JSON.stringify(apiOrigin?.origin??'')}});</script></body></html>`;
 const logoPath='./tiny-clash.svg';
 const standaloneLogo='data:image/svg+xml;base64,'+Buffer.from(await read('public/tiny-clash.svg')).toString('base64');
 const webCss=css.replaceAll('../../public/fonts/','./fonts/');

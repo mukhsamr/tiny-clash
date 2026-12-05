@@ -1,3 +1,4 @@
+import html2canvas from 'html2canvas';
 import { HEROES, SKILLS, heroes, universal, newGame, eligible, enemyMove, resolveRound, DOUBLE_DAMAGE_ROUND } from './engine.js';
 import {initTournament} from './tournament.js';
 export { HEROES, SKILLS, newGame, eligible, enemyMove, resolveRound } from './engine.js';
@@ -67,7 +68,7 @@ function show(name){
  $('duel-pause').classList.toggle('hidden',!duel);
  for(const id of ['menu','battle','result','tournament','profile-screen'])$(id).classList.toggle('hidden',id!==name);
 }
-let signOutTrigger,guideTrigger;
+let signOutTrigger,guideTrigger,duelInviteTrigger;
 function close(){
  const settings=dialog==='settings',signOut=dialog==='signout'||dialog==='delete-account',editingProfile=dialog==='edit-profile',help=dialog==='help';
  dialog=null;
@@ -76,6 +77,7 @@ function close(){
  if(signOut){signOutTrigger?.focus();signOutTrigger=null;}
  if(editingProfile)$('edit-profile')?.focus();
  if(help){guideTrigger?.focus();guideTrigger=null;}
+ if(duelInviteTrigger){duelInviteTrigger.focus();duelInviteTrigger=null;}
 }
 function open(type){dialog=type;$('dialog').classList.remove('hidden');$('dialog-body').innerHTML=type==='cancel-tournament'?`<h2 id="dialog-title">Cancel tournament?</h2><p>The room will be removed for everyone.</p><button class="primary" data-action="close">Keep tournament</button><button class="secondary-btn" data-action="confirm-cup-cancel">Cancel tournament</button>`:type==='leave-duel'?`<h2 id="dialog-title">Leave duel?</h2><p>${online?'Leaving will end this online duel.':'Your current duel progress will be lost.'}</p><button class="primary" data-action="close">Keep playing</button><button class="text-btn" data-action="home">Leave to main menu</button>`:`<h2 id="dialog-title">A little breather.</h2><p>Your tiny heroes can wait a moment.</p><button class="primary" data-action="close">Resume duel</button><button class="text-btn" data-action="home">Leave to main menu</button>`;root.querySelector('.modal .close').focus()}
 function commit(){committed=online?null:enemyMove(state,Math.random,soloHistory)}
@@ -118,7 +120,7 @@ function renderFighters(ph=selected,eh=null,pm='happy',em='happy'){$('p-mascot')
 function renderControls(){$('choices').innerHTML=heroes.map((h,i)=>`<button class="choice ${h===selected?'selected':''}" style="--tint:${HEROES[h].tint}" data-hero="${h}" aria-pressed="${h===selected}" ${busy?'disabled':''}>${mascot(h)}<div><strong>${HEROES[h].name}</strong><small>${HEROES[h].type} · ${i+1}</small></div></button>`).join('');$('skills').innerHTML=skillCards(state.player,selected,skill,'data-skill',busy);$('skill-detail').textContent=skillDescription(state.player,selected,skill);$('clash').disabled=busy||!selected;$('clash').innerHTML=busy?`${online?'Waiting / clashing…':'Clashing…'} ${icon('loader-circle')}`:`Clash! ${icon('arrow-up-right')}`}
 function choose(h){if(busy||view!=='battle')return;selected=h;if(skill&&!eligible(state.player,h,skill))skill=null;lastHero=h;sound('pick');renderFighters();renderControls();setMsg('Ready to clash?','Pick a skill or go straight into battle.')}
 function chooseSkill(k){if(busy||view!=='battle'||!eligible(state.player,selected,k)||!SKILLS[k])return;skill=skill===k?null:k;sound('pick');renderFighters();renderControls();}
-function start(network=false){if(!network)disconnect();finishing=false;rivalReady=false;rivalRematch=false;rematchRequested=false;duelSummary=null;serial++;state=newGame();if(!network)state.enemy.energy=1;soloHistory.length=0;selected=null;skill=null;busy=false;lastHero='rock';commit();close();show('battle');renderScore();renderFighters();renderControls();setMsg('Choose your tiny hero!','Your rival is waiting for your move.');$('p-fighter').className=$('e-fighter').className='fighter';clearSkillCards();duelSkillHistory.length=0;renderSkillHistory(duelSkillHistory);sound('pick')}
+function start(network=false){if(!network)disconnect();finishing=false;rivalReady=false;rivalRematch=false;rematchRequested=false;duelSummary=null;serial++;state=newGame();soloHistory.length=0;selected=null;skill=null;busy=false;lastHero='rock';commit();close();show('battle');renderScore();renderFighters();renderControls();setMsg('Choose your tiny hero!','Your rival is waiting for your move.');$('p-fighter').className=$('e-fighter').className='fighter';clearSkillCards();duelSkillHistory.length=0;renderSkillHistory(duelSkillHistory);sound('pick')}
 function home(){tournament.stop();disconnect();serial++;busy=false;clearSkillCards();close();show('menu')}
 function floatDamage(target,txt){const n=document.createElement('div');n.className='float-dmg';n.textContent=txt;$(target).append(n)}
 async function clash(){if(busy||!selected||view!=='battle'||dialog)return;busy=true;if(online){renderControls();setMsg('Move locked!','Waiting for your friend to clash…');send({type:'move',round:state.round,hero:selected,skill});return}return animateRound(resolveRound(state,{hero:selected,skill},committed))}
@@ -425,17 +427,47 @@ async function copyToClipboard(value,message){
  }catch{toast('Could not copy. Try again.');}
 }
 async function shareDuel(){
- if(!duelSummary)return;
- const [a,b]=duelSummary.players;
- const [winner,loser]=a.won?[a,b]:[b,a];
- const text=`${winner.name} won against ${loser.name} in Tiny Clash!
-Rounds won: ${winner.score}–${loser.score}. Play Tiny Clash with a friend!`;
- const url=new URL(location.pathname,apiOrigin).href;
+ const button=$('share-result');
+ if(!duelSummary||button.disabled)return;
+ button.disabled=true;
  try{
-  if(navigator.share)await navigator.share({title:'Tiny Clash duel',text,url});
-  else await copyToClipboard(`${text}\n${url}`,'Result and game link copied!');
+  const canvas=await html2canvas($('result'),{
+   backgroundColor:'#fff8ef',
+   scale:2,
+   logging:false,
+   onclone:(_document,result)=>{result.style.animation='none';},
+   ignoreElements:element=>element.tagName==='BUTTON'||element.id==='rematch-status'
+  });
+  const filename='tiny-clash-duel.png';
+  if(native){
+   const {Filesystem,Share}=window.Capacitor.Plugins;
+   const {uri}=await Filesystem.writeFile({
+    path:`${Date.now()}-${filename}`, directory:'CACHE', data:canvas.toDataURL('image/png').split(',')[1]
+   });
+   await Share.share({files:[uri],dialogTitle:'Share duel result'});
+   return;
+  }
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  if(!blob)throw new Error('Could not create the screenshot.');
+  const file=new File([blob],filename,{type:'image/png'});
+  if(navigator.canShare?.({files:[file]})){
+   try{
+    await navigator.share({title:'Tiny Clash duel',files:[file]});
+    return;
+   }catch(error){
+    if(error.name!=='NotAllowedError')throw error;
+   }
+  }
+  const url=URL.createObjectURL(file);
+  const download=document.createElement('a');
+  download.href=url;
+  download.download=filename;
+  download.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(error){
-  if(error.name!=='AbortError')toast('Could not share the result. Try again.');
+  if(error.name!=='AbortError'&&error.message!=='Share canceled')toast('Could not share the result. Try again.');
+ }finally{
+  button.disabled=false;
  }
 }
 function finish(won,summary){
@@ -465,6 +497,8 @@ function renderPendingRoom(){
  $('dialog-body').innerHTML=roomWaiting?`<h2 id="dialog-title">Waiting for a friend</h2>${details}<p id="room-message" role="status">Waiting for player 2…</p><button class="text-btn" data-action="leave-room">Leave room</button>`:
   '<h2 id="dialog-title">Connecting to room</h2><p id="room-message" role="status">Connecting…</p><button class="text-btn" data-action="leave-room">Cancel connection</button>';
 }
+let duelInviteAccount;
+const shownDuelInvites=new Set();
 async function refreshDuelInvites(){
  if(!user||!deployed())return;
  const account=user.id;
@@ -473,6 +507,31 @@ async function refreshDuelInvites(){
   if(user?.id!==account)return;
   duelInvites=invites;
   updateRoomButton();
+  if(duelInviteAccount!==account){
+   duelInviteAccount=account;
+   shownDuelInvites.clear();
+  }
+  for(const code of shownDuelInvites){
+   if(!invites.some(invite=>invite.code===code))shownDuelInvites.delete(code);
+  }
+  if(dialog==='duel-invite'){
+   const activeCode=$('dialog-body').querySelector('[data-action="accept-duel"]').dataset.code;
+   if(!invites.some(invite=>invite.code===activeCode))close();
+  }
+  if(!dialog&&!socket&&(view==='menu'||view==='profile-screen')){
+   const invite=invites.find(invite=>!shownDuelInvites.has(invite.code));
+   if(invite){
+    shownDuelInvites.add(invite.code);
+    duelInviteTrigger=document.activeElement;
+    dialog='duel-invite';
+    $('dialog').classList.remove('hidden');
+    $('dialog-body').innerHTML=`<h2 id="dialog-title">Duel invitation</h2><p><strong>${esc(invite.username)}</strong> invited you to a duel.</p>
+    <button class="primary" data-action="accept-duel" data-code="${esc(invite.code)}">Accept duel ${icon('swords')}</button>
+    <button class="text-btn" data-action="close">Later</button>`;
+    root.querySelector('.modal .close').focus();
+    return;
+   }
+  }
   const list=$('duel-invites');
   if(dialog!=='online'||!list)return;
   const html=invites.length?`<h3>Duel invitations</h3>${invites.map(invite=>`
@@ -522,6 +581,10 @@ function connectRoom(create,{friend='',joinCode=''}={}){
  const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
  const code=create?Array.from(crypto.getRandomValues(new Uint8Array(5)),n=>alphabet[n&31]).join(''):(joinCode||$('join-code')?.value||'').trim().toUpperCase();
  if(!/^[A-HJ-NP-Z2-9]{5}$/.test(code)){$('room-message').textContent='Enter a valid 5-character room code.';return}
+ if(dialog==='duel-invite'){
+  duelInviteTrigger=null;
+  dialog='online';
+ }
  disconnect();
  roomCode=code;
  invitedFriend=friend;
@@ -771,7 +834,7 @@ function friendRows(players){
  return players.map(player=>{
   const mutual=player.following&&player.followsYou;
   const relation=mutual?(player.online?'Online':'Offline'):player.following?'Following':player.followsYou?'Follows you':'';
-  return `<div class="friend-row"><div><strong>${esc(player.username)}</strong>${relation?`<small class="${player.online?'friend-online':''}">${relation}</small>`:''}</div>
+  return `<div class="friend-row"><div class="friend-identity"><span class="friend-avatar">${mascot(player.avatar??'rock')}</span><div><strong>${esc(player.username)}</strong>${relation?`<small class="${player.online?'friend-online':''}">${relation}</small>`:''}</div></div>
   <button class="small-btn" data-action="follow" data-username="${esc(player.username)}" data-follow="${!player.following}" aria-label="${player.following?'Unfollow':'Follow'} ${esc(player.username)}">${icon(player.following?'user-round-minus':'user-round-plus')} ${player.following?'Unfollow':player.followsYou?'Follow back':'Follow'}</button></div>`;
  }).join('');
 }
@@ -799,7 +862,7 @@ function openFriends(){
  profileLayout('friends');
  friendQuery='';
  $('profile-panel').innerHTML=`<form id="friend-search" class="friend-search"><label for="friend-username">Find a player</label><div><input id="friend-username" name="username" placeholder="Username" minlength="3" maxlength="20" pattern="[A-Za-z0-9_]+" required><button class="small-btn" type="submit">${icon('search')} Search</button></div></form>
- <div id="friend-results" aria-live="polite"></div><section class="profile-history"><h3>Connections</h3><p class="tiny-note">Follow each other to see online status.</p><div id="friends-list"></div></section><p id="friend-message" class="tiny-note" role="status"></p>`;
+ <div id="friend-results" aria-live="polite"></div><section class="profile-history friend-connections"><h3>${icon('users-round')} Connections</h3><p class="tiny-note">Follow each other to see online status.</p><div id="friends-list"></div></section><p id="friend-message" class="tiny-note" role="status"></p>`;
  $('friend-search').addEventListener('submit',event=>{
   event.preventDefault();
   friendQuery=$('friend-username').value.trim();
@@ -824,10 +887,13 @@ function refreshSocial(){
  if(document.visibilityState!=='visible')return;
  reportPresence();
  refreshFriends();
- if(view==='menu'&&(dialog!=='online'||!$('duel-invites')))refreshDuelInvites();
+ checkDuelInvites();
+}
+function checkDuelInvites(){
+ if(document.visibilityState==='visible'&&!socket&&(view==='menu'||view==='profile-screen'))refreshDuelInvites();
 }
 const socialTimer=setInterval(refreshSocial,30000);
-const inviteTimer=setInterval(()=>{if(dialog==='online'&&$('duel-invites')&&document.visibilityState==='visible')refreshDuelInvites();},8000);
+const inviteTimer=setInterval(checkDuelInvites,8000);
 document.addEventListener('visibilitychange',refreshSocial);
 async function showLeaderboard(){
  if(!user)return showAccount();
