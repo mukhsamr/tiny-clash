@@ -87,6 +87,37 @@ export async function accountApi(req,env,ctx){const url=new URL(req.url),path=ur
   return newSession(req,env,user);
  }
  if(path==='/api/auth/logout'&&req.method==='POST'){const t=token(req);if(t)await env.DB.prepare('DELETE FROM sessions WHERE token_hash=?').bind(await sha(t)).run();return json({ok:true},200,{'Set-Cookie':cookie(req,'',0)});}
+ if(path==='/api/auth/delete'&&req.method==='POST'){
+  const raw=token(req);
+  if(!raw)return json({error:'Sign in first.'},401);
+  const session=await sha(raw),db=env.DB;
+  const user=await db.prepare('SELECT u.id,u.username,u.password_hash,u.salt FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires_at>?')
+   .bind(session,Date.now()).first();
+  if(!user)return json({error:'Sign in first.'},401);
+  if(!await limited(env,'AUTH_LIMIT','delete:'+user.id))return json({error:'Too many attempts. Try again shortly.'},429);
+  let data;try{data=await body(req)}catch{return json({error:'Invalid request.'},400)}
+  if(!validPassword(data?.password)||!sameHash(await passwordHash(data.password,user.salt,env.AUTH_PEPPER),user.password_hash))
+   return json({error:'Incorrect password.'},401);
+  const guard='EXISTS (SELECT 1 FROM sessions WHERE token_hash=? AND user_id=? AND expires_at>?)';
+  const confirmation=[session,user.id,Date.now()];
+  const [, , ,removed]=await db.batch([
+   db.prepare(`UPDATE matches SET p1_id=NULL,p1_name='Deleted player' WHERE p1_id=? AND ${guard}`).bind(user.id,...confirmation),
+   db.prepare(`UPDATE matches SET p2_id=NULL,p2_name='Deleted player' WHERE p2_id=? AND ${guard}`).bind(user.id,...confirmation),
+   db.prepare(`UPDATE tournaments SET summary=(
+    SELECT json_set(tournaments.summary,'$.players',json_group_array(json(
+     CASE WHEN json_extract(value,'$.accountId')=? OR (json_extract(value,'$.accountId') IS NULL
+      AND json_extract(value,'$.bot')=0 AND json_extract(value,'$.name')=? COLLATE NOCASE)
+      THEN json_remove(json_set(value,'$.name','Deleted player'),'$.accountId') ELSE value END)))
+    FROM json_each(tournaments.summary,'$.players')
+   ) WHERE ${guard} AND EXISTS (SELECT 1 FROM json_each(tournaments.summary,'$.players')
+    WHERE json_extract(value,'$.accountId')=? OR (json_extract(value,'$.accountId') IS NULL
+     AND json_extract(value,'$.bot')=0 AND json_extract(value,'$.name')=? COLLATE NOCASE))`)
+    .bind(user.id,user.username,...confirmation,user.id,user.username),
+   db.prepare(`DELETE FROM users WHERE id=? AND ${guard}`).bind(user.id,...confirmation)
+  ]);
+  if(!removed.meta.changes)return json({error:'Sign in first.'},401);
+  return json({ok:true},200,{'Set-Cookie':cookie(req,'',0)});
+ }
  if(path==='/api/tournament-active'&&req.method==='POST'){
   let data;try{data=await body(req)}catch{return json({error:'Invalid request.'},400)}
   if(!Array.isArray(data?.rooms)||data.rooms.length>15)return json({error:'Invalid room list.'},400);
@@ -196,4 +227,14 @@ export async function accountApi(req,env,ctx){const url=new URL(req.url),path=ur
  }
  return json({error:'Not found.'},404);
 }
-export async function recordMatch(db,m){return db.prepare('INSERT INTO matches(id,ended_at,p1_id,p2_id,p1_name,p2_name,winner,ranked,rounds,p1_damage,p2_damage) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(m.id,m.endedAt,m.players[0]?.id??null,m.players[1]?.id??null,m.players[0]?.username??'Guest',m.players[1]?.username??'Guest',m.winner,m.ranked?1:0,m.rounds,m.damage[0],m.damage[1]).run();}
+export async function recordMatch(db,m){
+ return db.prepare(`WITH players AS (
+  SELECT ? AS p1,? AS p2
+ ) INSERT INTO matches(id,ended_at,p1_id,p2_id,p1_name,p2_name,winner,ranked,rounds,p1_damage,p2_damage)
+ SELECT ?,?,u1.id,u2.id,
+  CASE WHEN p1 IS NULL THEN 'Guest' ELSE COALESCE(u1.username,'Deleted player') END,
+  CASE WHEN p2 IS NULL THEN 'Guest' ELSE COALESCE(u2.username,'Deleted player') END,?,?,?,?,?
+ FROM players LEFT JOIN users u1 ON u1.id=p1 LEFT JOIN users u2 ON u2.id=p2 WHERE 1
+ ON CONFLICT(id) DO NOTHING`)
+ .bind(m.players[0]?.id??null,m.players[1]?.id??null,m.id,m.endedAt,m.winner,m.ranked?1:0,m.rounds,m.damage[0],m.damage[1]).run();
+}

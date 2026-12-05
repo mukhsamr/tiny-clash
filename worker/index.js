@@ -12,7 +12,10 @@ async function route(request,env,ctx){
     if(cup[2]){
      if(request.method!=='GET')return new Response(null,{status:405});
      const row=await env.DB.prepare('SELECT summary FROM tournaments WHERE code=?').bind(cup[1]).first();
-     return row?json({cup:JSON.parse(row.summary)}):json({error:'Tournament result not found.'},404);
+     if(!row)return json({error:'Tournament result not found.'},404);
+     const result=JSON.parse(row.summary);
+     for(const player of result.players)delete player.accountId;
+     return json({cup:result});
     }
     if(request.headers.get('Upgrade')?.toLowerCase()!=='websocket')return new Response('WebSocket required',{status:426});
     if(!allowedOrigin(request))return new Response('Forbidden origin',{status:403});

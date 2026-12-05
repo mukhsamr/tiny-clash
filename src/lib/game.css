@@ -489,6 +489,7 @@
 .tc #profile-body .profile-empty { padding: 12px; margin: 0; background: #f7f0e5; border-radius: 12px; color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
 .tc .profile-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: 12px; }
 .tc .profile-actions .text-btn { margin: 0; padding-inline: 0; }
+.tc .profile-actions .delete-account-action { margin-inline-end: auto; color: #873b49; }
 .tc .friend-search label { display: block; margin-bottom: 6px; font-weight: 800; }
 .tc .friend-search > div { display: flex; gap: 8px; }
 .tc .friend-search input { min-width: 0; flex: 1; border: 1px solid var(--line); border-radius: 12px; background: #fffdf8; padding: 8px 12px; color: var(--ink); font: inherit; }

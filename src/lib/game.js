@@ -46,6 +46,13 @@ function openSettings(){
  dialog='settings';
  $('dialog-body').innerHTML='<h2 id="dialog-title">Settings</h2><div class="setting-row"><span>Sound</span><button class="small-btn" data-action="sound" aria-label="Sound"></button></div>';
  $('dialog').classList.remove('hidden');
+ if(deployed()){
+  const link=document.createElement('a');
+  link.className='text-btn';
+  link.href=new URL('/privacy/',apiOrigin).href;
+  link.textContent='Privacy policy';
+  $('dialog-body').append(link);
+ }
  soundUI();
  root.querySelector('[data-action=sound]').focus();
 }
@@ -62,7 +69,7 @@ function show(name){
 }
 let signOutTrigger,guideTrigger;
 function close(){
- const settings=dialog==='settings',signOut=dialog==='signout',editingProfile=dialog==='edit-profile',help=dialog==='help';
+ const settings=dialog==='settings',signOut=dialog==='signout'||dialog==='delete-account',editingProfile=dialog==='edit-profile',help=dialog==='help';
  dialog=null;
  $('dialog').classList.add('hidden');
  if(settings)root.querySelector('[data-action=settings]').focus();
@@ -532,7 +539,7 @@ function connectRoom(create,{friend='',joinCode=''}={}){
   if(incoming)sound('rematch');
  }
  }else if(m.type==='result'&&m.matchId===matchId&&m.result.state.round===state.round){finishing=m.result.done;close();await animateRound(m.result)}else if(m.type==='error'){const msg=m.message;if(view==='battle'&&online){busy=false;renderControls();setMsg('Oops!',msg)}else if(view==='result'&&online){rematchRequested=false;renderRematch();$('rematch-status').textContent=msg;}else if($('room-message'))$('room-message').textContent=msg}else if(m.type==='left'){if(!online)return;if(view==='result'||finishing){$('rematch-btn').disabled=true;$('rematch-status').textContent='Your friend left the room.';}else{home();multiplayer();$('room-message').textContent='Your friend left the room.'}}};ws.onerror=()=>{if(socket===ws&&$('room-message'))$('room-message').textContent='Cannot connect. Check your connection and try again.'};ws.onclose=()=>{if(socket!==ws)return;socket=null;roomCode='';roomWaiting=false;invitedFriend='';updateRoomButton();if(dialog==='online'&&multiplayerTab==='friends')refreshDuelInvites();if(online&&(view==='result'||finishing)){$('rematch-btn').disabled=true;$('rematch-status').textContent='Your friend disconnected.';}if(online&&view!=='result'&&!finishing){home();multiplayer();$('room-message').textContent='Connection closed. Join or create a new room.'}else if(!online&&$('room-message'))$('room-message').textContent=$('room-message').textContent==='Connecting…'?'Could not connect to room.':$('room-message').textContent};}
-function click(e){const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;if(b.dataset.hero)return choose(b.dataset.hero);if(b.dataset.skill)return chooseSkill(b.dataset.skill);switch(b.dataset.action){case 'start':start();break;case 'rematch':if(online&&socket?.readyState===1&&view==='result'){rematchRequested=true;renderRematch();send({type:'rematch'});}break;case 'share-result':shareDuel();break;case 'account':if(view==='menu')showAccount();break;case 'settings':openSettings();break;case 'leaderboard':showLeaderboard();break;case 'login-form':authForm('login');break;case 'register-form':authForm('register');break;case 'logout':confirmLogout(b);break;case 'confirm-logout':logout(b);break;case 'history-more':loadProfile(true);break;case 'profile':loadProfile();break;case 'edit-profile':editProfile();break;case 'friends':openFriends();break;case 'follow':changeFollow(b);break;case 'online':multiplayer('friends');break;case 'multiplayer-friends':multiplayer('friends');break;case 'multiplayer-room':multiplayer('room');break;case 'invite-duel':connectRoom(true,{friend:b.dataset.friend});break;case 'accept-duel':connectRoom(false,{joinCode:b.dataset.code});break;case 'tournament':disconnect();close();tournament.open();break;case 'create-room':connectRoom(true);break;case 'join-room':connectRoom(false);break;case 'copy-room':copyToClipboard(roomCode,'Room code copied!');break;case 'home':home();break;case 'confirm-cup-cancel':if(dialog==='cancel-tournament'){close();tournament.cancel();}break;case 'tournament-back':if(!tournament.back())home();break;case 'leave-duel':open('leave-duel');break;case 'help':openGuide(b);break;case 'pause':if(!busy){if(online){open('pause');$('dialog-body').querySelector('p').textContent='Online battles cannot be paused for your friend.'}else open('pause')};break;case 'leave-room':disconnect();multiplayer();break;case 'close':close();break;case 'sound':muted=!muted;try{localStorage.setItem('tc-muted',String(muted))}catch{}soundUI();sound('pick');break;case 'clash':clash();break;}}
+function click(e){const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;if(b.dataset.hero)return choose(b.dataset.hero);if(b.dataset.skill)return chooseSkill(b.dataset.skill);switch(b.dataset.action){case 'start':start();break;case 'rematch':if(online&&socket?.readyState===1&&view==='result'){rematchRequested=true;renderRematch();send({type:'rematch'});}break;case 'share-result':shareDuel();break;case 'account':if(view==='menu')showAccount();break;case 'settings':openSettings();break;case 'leaderboard':showLeaderboard();break;case 'login-form':authForm('login');break;case 'register-form':authForm('register');break;case 'delete-account':confirmAccountDeletion(b);break;case 'logout':confirmLogout(b);break;case 'confirm-logout':logout(b);break;case 'history-more':loadProfile(true);break;case 'profile':loadProfile();break;case 'edit-profile':editProfile();break;case 'friends':openFriends();break;case 'follow':changeFollow(b);break;case 'online':multiplayer('friends');break;case 'multiplayer-friends':multiplayer('friends');break;case 'multiplayer-room':multiplayer('room');break;case 'invite-duel':connectRoom(true,{friend:b.dataset.friend});break;case 'accept-duel':connectRoom(false,{joinCode:b.dataset.code});break;case 'tournament':disconnect();close();tournament.open();break;case 'create-room':connectRoom(true);break;case 'join-room':connectRoom(false);break;case 'copy-room':copyToClipboard(roomCode,'Room code copied!');break;case 'home':home();break;case 'confirm-cup-cancel':if(dialog==='cancel-tournament'){close();tournament.cancel();}break;case 'tournament-back':if(!tournament.back())home();break;case 'leave-duel':open('leave-duel');break;case 'help':openGuide(b);break;case 'pause':if(!busy){if(online){open('pause');$('dialog-body').querySelector('p').textContent='Online battles cannot be paused for your friend.'}else open('pause')};break;case 'leave-room':disconnect();multiplayer();break;case 'close':close();break;case 'sound':muted=!muted;try{localStorage.setItem('tc-muted',String(muted))}catch{}soundUI();sound('pick');break;case 'clash':clash();break;}}
 function key(e){if(e.key==='Escape'&&dialog){close();return}if(dialog||view!=='battle'||busy||e.ctrlKey||e.metaKey||e.altKey)return;if(['1','2','3'].includes(e.key)){e.preventDefault();choose(heroes[Number(e.key)-1])}else if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();clash()}}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,body){if(!deployed())throw Error('Accounts and rankings require the Cloudflare deployment.');const res=await request(path,{method:body===undefined?'GET':'POST',...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});let data;try{data=await res.json()}catch{throw Error('Cloudflare API unavailable.')}if(!res.ok)throw Error(data.error||'Something went wrong.');return data;}
@@ -592,6 +599,47 @@ function authForm(mode){
   }catch(error){
    if(current(epoch))$('auth-message').textContent=error.message;
   }finally{
+   accountBusy=false;
+   button.disabled=false;
+  }
+ });
+}
+function confirmAccountDeletion(trigger){
+ if(!user||accountBusy)return;
+ signOutTrigger=trigger;
+ dialog='delete-account';
+ $('dialog-body').innerHTML=`<h2 id="dialog-title">Delete account?</h2>
+ <p>Your profile, ranked points, friendships and invitations will be permanently removed. Shared results may remain with your account name removed.</p>
+ <form class="account-form" id="delete-account-form">
+ <label>Password<input name="password" type="password" required maxlength="128" autocomplete="current-password"></label>
+ <button class="primary" type="submit">Delete account permanently</button>
+ <button class="secondary-btn" type="button" data-action="close">Cancel</button>
+ <p class="tiny-note" role="status"></p></form>`;
+ $('dialog').classList.remove('hidden');
+ const form=$('delete-account-form');
+ form.elements.password.focus();
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  if(accountBusy)return;
+  accountBusy=true;
+  const button=form.querySelector('[type=submit]');
+  button.disabled=true;
+  try{
+   await api('auth/delete',{password:form.elements.password.value});
+   accountEpoch++;
+   user=null;
+   profileCursor=null;
+   $('profile-body').replaceChildren();
+   duelInvites=[];
+   updateAccount();
+   updateRoomButton();
+   home();
+   $('account-chip').focus();
+   toast('Account deleted.');
+  }catch(error){
+   form.querySelector('[role=status]').textContent=error.message;
+  }finally{
+   form.reset();
    accountBusy=false;
    button.disabled=false;
   }
@@ -710,7 +758,7 @@ async function loadProfile(more=false){
   panel.innerHTML=`<div class="profile-stats">${stats.map(([label,value])=>`<div><small>${label}</small><strong>${value}</strong>${label==='Win rate'?`<meter min="0" max="100" value="${rate}" aria-label="Win rate"></meter>`:''}</div>`).join('')}</div>
   <section class="profile-history"><h3>Match history</h3><div id="history-list" class="history-list">${data.history.length?historyRows(data.history):profileEmpty('swords','No completed online duels yet.')}</div>
   <button id="history-more" class="secondary-btn ${profileCursor?'':'hidden'}" data-action="history-more">More matches</button></section>
-  <div class="profile-actions"><button class="text-btn" data-action="logout">${icon('log-out')} Sign out</button></div>
+  <div class="profile-actions"><button class="text-btn delete-account-action" data-action="delete-account">Delete account</button><button class="text-btn" data-action="logout">${icon('log-out')} Sign out</button></div>
   <p id="account-message" role="status" class="tiny-note"></p>`;
  }catch(error){
   if(!current(epoch))return;

@@ -1,4 +1,4 @@
-package id.nqmcreative.tinyclash;
+package id.amrullah.tinyclash;
 
 import android.os.Bundle;
 import android.webkit.CookieManager;

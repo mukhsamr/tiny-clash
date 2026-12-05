@@ -167,9 +167,19 @@ export class TournamentRoom extends DurableObject{
   }
   if(cup.phase==='finished'){
    const summary=cupView(cup,null);
+   for(const player of summary.players){
+    const account=cup.players.find(seat=>seat.id===player.id)?.account;
+    if(account)player.accountId=account;
+   }
    try{
-    await this.env.DB.prepare('INSERT INTO tournaments(code,ended_at,summary) VALUES(?,?,?) ON CONFLICT(code) DO NOTHING')
-     .bind(cup.code,now,JSON.stringify(summary)).run();
+    const encoded=JSON.stringify(summary);
+    await this.env.DB.prepare(`INSERT INTO tournaments(code,ended_at,summary)
+     SELECT ?,?,json_set(?,'$.players',json_group_array(json(
+      CASE WHEN json_extract(value,'$.accountId') IS NOT NULL AND u.id IS NULL
+       THEN json_remove(json_set(value,'$.name','Deleted player'),'$.accountId') ELSE value END)))
+     FROM json_each(?,'$.players') LEFT JOIN users u ON u.id=json_extract(value,'$.accountId')
+     WHERE 1 ON CONFLICT(code) DO NOTHING`)
+     .bind(cup.code,now,encoded,encoded).run();
    }catch(error){
     console.error('Tournament archive failed',error.message);
     await this.ctx.storage.setAlarm(now+30_000);

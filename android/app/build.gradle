@@ -1,10 +1,10 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace = "id.nqmcreative.tinyclash"
+    namespace = "id.amrullah.tinyclash"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "id.nqmcreative.tinyclash"
+        applicationId "id.amrullah.tinyclash"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

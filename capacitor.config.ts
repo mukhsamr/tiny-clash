@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'id.nqmcreative.tinyclash',
+  appId: 'id.amrullah.tinyclash',
   appName: 'Tiny Clash',
   webDir: 'public',
   server: { hostname: 'tiny-clash.localhost' }
