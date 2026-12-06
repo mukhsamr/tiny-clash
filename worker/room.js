@@ -1,6 +1,38 @@
-import { newGame, eligible, heroes, resolveRound } from '../src/lib/engine.js';
+import { newGame, eligible, heroes, resolveRound, CLASH_MS } from '../src/lib/engine.js';
 export function createRoom(){return {players:[],identities:[],matchId:crypto.randomUUID(),votes:[false,false],states:[newGame(),newGame()],moves:[null,null],started:false,done:false};}
-export function applyMessage(room,i,m){
+export function startMessages(room,now){
+ room.opensAt=now;
+ room.deadline=now+CLASH_MS;
+ return room.states.map((state,to)=>({to,data:{
+  type:'start',state,matchId:room.matchId,opponent:room.identities[1-to]?.username??'Guest',remaining:CLASH_MS
+ }}));
+}
+
+function finish(room,winner){
+ room.done=true;
+ room.winner=winner;
+ room.deadline=null;
+ const ranked=room.identities.length===2&&room.identities.every(Boolean);
+ const players=room.states.map((state,index)=>({
+  name:room.identities[index]?.username??`Guest ${index+1}`,
+  avatar:room.identities[index]?.avatar??null,
+  score:state.stats.won,
+  won:winner===index,
+  points:ranked&&winner===index?1:0
+ }));
+ return players.map((player,index)=>({ranked,draw:winner===null,players:[player,players[1-index]]}));
+}
+
+export function expireRound(room,now){
+ if(!room.started||room.done||!room.deadline||room.deadline>now)return [];
+ const locked=room.moves.findIndex(Boolean);
+ const summaries=finish(room,locked<0?null:locked);
+ return summaries.map((duel,to)=>({to,data:{type:'timeout',matchId:room.matchId,duel}}));
+}
+
+export function applyMessage(room,i,m,now=Date.now()){
+ const expired=expireRound(room,now);
+ if(expired.length)return expired;
  const other=1-i, state=room.states[i], out=[];
  const emit=(to,data)=>out.push({to,data});
  const fail=message=>emit(i,{type:'error',message});
@@ -10,7 +42,7 @@ export function applyMessage(room,i,m){
   room.votes[i]=true;
   if(room.votes.every(Boolean)){
    room.matchId=crypto.randomUUID();room.votes=[false,false];room.states=[newGame(),newGame()];room.moves=[null,null];room.done=false;
-   for(let j=0;j<2;j++)emit(j,{type:'start',state:room.states[j],matchId:room.matchId,opponent:room.identities[1-j]?.username??'Guest'});
+   return startMessages(room,now);
   }else for(let j=0;j<2;j++)emit(j,{type:'rematch',matchId:room.matchId,you:room.votes[j],rival:room.votes[1-j]});
   return out;
  }
@@ -24,18 +56,18 @@ export function applyMessage(room,i,m){
  room.moves[i]={hero:m.hero,skill};
  if(!room.moves[other]){emit(other,{type:'ready',round:state.round,ready:true});return out;}
  const results=[resolveRound(room.states[0],room.moves[0],room.moves[1]),resolveRound(room.states[1],room.moves[1],room.moves[0])];
- room.done=results[0].done;
- if(room.done){
-  const ranked=room.identities.length===2&&room.identities.every(Boolean);
-  const players=results.map((result,index)=>({
-   name:room.identities[index]?.username??`Guest ${index+1}`,
-   hero:result.originalP,
-   score:result.state.stats.won,
-   won:result.state.player.hp>0,
-   points:ranked&&result.state.player.hp>0?3:0
-  }));
-  for(let j=0;j<2;j++)results[j].duel={ranked,players:[players[j],players[1-j]]};
+ room.states=results.map(result=>structuredClone(result.state));
+ if(results[0].done){
+  const summaries=finish(room,room.states[0].player.hp>0?0:1);
+  for(let j=0;j<2;j++)results[j].duel=summaries[j];
+ }else{
+  // Give both clients time to play the clash animation before the next turn opens.
+  room.opensAt=now+(results.some(result=>result.ps||result.es)?3200:1500);
+  room.deadline=room.opensAt+CLASH_MS;
  }
- for(let j=0;j<2;j++) {emit(j,{type:'result',matchId:room.matchId,result:results[j]});room.states[j]=structuredClone(results[j].state);if(!room.done)room.states[j].round++;}
+ for(let j=0;j<2;j++){
+  emit(j,{type:'result',matchId:room.matchId,result:results[j],remaining:room.deadline?room.deadline-now:0});
+  if(!room.done)room.states[j].round++;
+ }
  room.moves=[null,null];return out;
 }

@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {createRoom,applyMessage} from '../worker/room.js';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {createRoom,applyMessage,startMessages,expireRound} from '../worker/room.js';
 const room=()=>{let r=createRoom();r.started=true;r.players=[0,1];return r};
 const move=(r,i,hero,skill=null,round=r.states[i].round)=>applyMessage(r,i,{type:'move',matchId:r.matchId,round,hero,skill});
 test('secret moves and mirrored damage',()=>{let r=room();assert.deepEqual(move(r,0,'rock'),[{to:1,data:{type:'ready',round:1,ready:true}}]);let out=move(r,1,'scissors');assert.equal(out[0].data.result.winner,'player');assert.equal(out[1].data.result.winner,'enemy');assert.equal(r.states[0].enemy.hp,80);assert.equal(r.states[1].player.hp,80);assert.equal(r.states[0].round,2)});
@@ -107,3 +107,33 @@ test('Mimic costs no energy and skips three rounds before becoming available aga
 test('stale rounds and finished matches rejected',()=>{let r=room();r.states[1].player.hp=r.states[0].enemy.hp=20;move(r,0,'rock');move(r,1,'scissors');assert.equal(r.done,true);assert.equal(move(r,0,'paper')[0].data.type,'error')});
 
 test('rematch requires two different players, resets every stat, rejects stale match IDs',()=>{let r=room();r.identities=[{id:'a',username:'Rocky'},{id:'b',username:'Papy'}];const old=r.matchId;const vote=i=>applyMessage(r,i,{type:'rematch',matchId:old});assert.equal(vote(0)[0].data.type,'error');r.states[1].player.hp=r.states[0].enemy.hp=20;move(r,0,'rock');move(r,1,'scissors');assert.equal(r.done,true);assert.equal(vote(0)[0].data.type,'rematch');assert.equal(vote(0)[0].data.type,'rematch');assert.equal(r.matchId,old);const out=vote(1);assert.equal(out[0].data.type,'start');assert.equal(out[1].data.opponent,'Rocky');assert.notEqual(r.matchId,old);assert.equal(r.states[0].player.hp,100);assert.equal(r.states[0].stats.won,0);assert.equal(r.states[0].round,1);assert.deepEqual(r.votes,[false,false]);assert.equal(vote(1)[0].data.type,'error');assert.equal(applyMessage(r,0,{type:'move',matchId:old,round:1,hero:'rock'})[0].data.type,'error');assert.equal(move(r,0,'rock')[0].data.type,'ready');});
+
+test('a timed duel rejects a late move and awards one point to the player who locked in',()=>{
+ const r=room();
+ r.identities=[{id:'a',username:'Rocky',avatar:'scissors'},{id:'b',username:'Papy',avatar:'paper'}];
+ startMessages(r,100);
+ const submit=(i,now)=>applyMessage(r,i,{type:'move',matchId:r.matchId,round:1,hero:'rock'},now);
+ assert.equal(submit(0,60_099)[0].data.type,'ready');
+ const out=submit(1,60_100);
+ assert.equal(out[0].data.type,'timeout');
+ assert.equal(out[0].data.duel.players[0].points,1);
+ assert.equal(out[0].data.duel.players[0].avatar,'scissors');
+ assert.equal(out[1].data.duel.players[0].avatar,'paper');
+ assert.equal(out[1].data.duel.players[0].won,false);
+ assert.equal(r.winner,0);
+ assert.deepEqual(expireRound(r,65_000),[]);
+});
+
+test('a double timeout is a draw and rematch starts a fresh clock',()=>{
+ const r=room();
+ r.identities=[{id:'a'},{id:'b'}];
+ startMessages(r,100);
+ const out=expireRound(r,60_100);
+ assert.equal(out[0].data.duel.draw,true);
+ assert.equal(r.winner,null);
+ assert.deepEqual(out[0].data.duel.players.map(player=>player.points),[0,0]);
+ const vote={type:'rematch',matchId:r.matchId};
+ applyMessage(r,0,vote,61_000);
+ assert.equal(applyMessage(r,1,vote,62_000)[0].data.remaining,60_000);
+ assert.equal(r.deadline,122_000);
+});

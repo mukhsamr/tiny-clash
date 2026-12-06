@@ -4,4 +4,10 @@
     <string name="title_activity_main">Tiny Clash</string>
     <string name="package_name">id.amrullah.tinyclash</string>
     <string name="custom_url_scheme">id.amrullah.tinyclash</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_required">A new version of Tiny Clash is required. Download and install it to continue.</string>
+    <string name="update_check_failed">Could not check the app version. Connect to the internet and try again.</string>
+    <string name="update_open_failed">Could not open the APK download link. A browser is needed to update.</string>
+    <string name="update_now">Update now</string>
+    <string name="update_retry">Try again</string>
 </resources>

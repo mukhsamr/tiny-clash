@@ -186,7 +186,7 @@ export async function accountApi(req,env,ctx){const url=new URL(req.url),path=ur
    ?'u.id IN (SELECT followed_id FROM follows WHERE follower_id=? UNION SELECT follower_id FROM follows WHERE followed_id=?)'
    :'u.username=? AND u.id<>?';
   const rows=await env.DB.prepare(`
-   SELECT u.username, u.avatar, outgoing.follower_id IS NOT NULL AS following,
+   SELECT u.username, u.avatar, u.points, outgoing.follower_id IS NOT NULL AS following,
     incoming.follower_id IS NOT NULL AS followsYou,
     outgoing.follower_id IS NOT NULL AND incoming.follower_id IS NOT NULL AND EXISTS (
      SELECT 1 FROM sessions s WHERE s.user_id=u.id AND s.seen_at>? AND s.expires_at>?
@@ -217,7 +217,7 @@ export async function accountApi(req,env,ctx){const url=new URL(req.url),path=ur
   const date=cursor?Number(cursor[1]):Number.MAX_SAFE_INTEGER,id=cursor?cursor[2]:'~';
   const [profile,history]=await env.DB.batch([
    env.DB.prepare('SELECT username,avatar,created_at,played,wins,ranked_played,ranked_wins,points FROM users WHERE id=?').bind(user.id),
-   env.DB.prepare(`SELECT id,ended_at,rounds,ranked,p2_name AS opponent,(winner=0) AS won,p1_damage AS damage FROM matches WHERE p1_id=? AND (ended_at,id)<(?,?) UNION ALL SELECT id,ended_at,rounds,ranked,p1_name AS opponent,(winner=1) AS won,p2_damage AS damage FROM matches WHERE p2_id=? AND (ended_at,id)<(?,?) ORDER BY ended_at DESC,id DESC LIMIT 21`).bind(user.id,date,id,user.id,date,id)]);
+   env.DB.prepare(`SELECT id,ended_at,rounds,ranked,p2_name AS opponent,(drawn=0 AND winner=0) AS won,drawn,p1_damage AS damage FROM matches WHERE p1_id=? AND (ended_at,id)<(?,?) UNION ALL SELECT id,ended_at,rounds,ranked,p1_name AS opponent,(drawn=0 AND winner=1) AS won,drawn,p2_damage AS damage FROM matches WHERE p2_id=? AND (ended_at,id)<(?,?) ORDER BY ended_at DESC,id DESC LIMIT 21`).bind(user.id,date,id,user.id,date,id)]);
   const rows=history.results.slice(0,20),last=rows.at(-1);return json({profile:profile.results[0],history:rows,next:history.results.length>20?`${last.ended_at}:${last.id}`:null});
  }
  if(path==='/api/leaderboard'&&req.method==='GET'){
@@ -230,11 +230,11 @@ export async function accountApi(req,env,ctx){const url=new URL(req.url),path=ur
 export async function recordMatch(db,m){
  return db.prepare(`WITH players AS (
   SELECT ? AS p1,? AS p2
- ) INSERT INTO matches(id,ended_at,p1_id,p2_id,p1_name,p2_name,winner,ranked,rounds,p1_damage,p2_damage)
+ ) INSERT INTO matches(id,ended_at,p1_id,p2_id,p1_name,p2_name,winner,ranked,rounds,p1_damage,p2_damage,drawn)
  SELECT ?,?,u1.id,u2.id,
   CASE WHEN p1 IS NULL THEN 'Guest' ELSE COALESCE(u1.username,'Deleted player') END,
-  CASE WHEN p2 IS NULL THEN 'Guest' ELSE COALESCE(u2.username,'Deleted player') END,?,?,?,?,?
+  CASE WHEN p2 IS NULL THEN 'Guest' ELSE COALESCE(u2.username,'Deleted player') END,?,?,?,?,?,?
  FROM players LEFT JOIN users u1 ON u1.id=p1 LEFT JOIN users u2 ON u2.id=p2 WHERE 1
  ON CONFLICT(id) DO NOTHING`)
- .bind(m.players[0]?.id??null,m.players[1]?.id??null,m.id,m.endedAt,m.winner,m.ranked?1:0,m.rounds,m.damage[0],m.damage[1]).run();
+ .bind(m.players[0]?.id??null,m.players[1]?.id??null,m.id,m.endedAt,m.winner??0,m.ranked?1:0,m.rounds,m.damage[0],m.damage[1],m.winner===null?1:0).run();
 }

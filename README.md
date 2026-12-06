@@ -62,7 +62,18 @@ Push-Location android
 Pop-Location
 ```
 
-The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. The Android project packages the same generated HTML as the Cloudflare Worker. Set `TINY_CLASH_API_ORIGIN` to the deployed Worker’s HTTPS origin to enable online play. Without it the APK can play solo. The Worker recognizes the app origin `https://tiny-clash.localhost` and uses a separate HttpOnly cookie for the Android session.
+The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. The Android project packages the same generated HTML as the Cloudflare Worker. Set `TINY_CLASH_API_ORIGIN` to the deployed Worker’s HTTPS origin to enable online play. The Worker recognizes the app origin `https://tiny-clash.localhost` and uses a separate HttpOnly cookie for the Android session.
+
+### Mandatory Android updates
+
+Deploy the Worker with `GET /api/android-update` before distributing an APK with the update checker. Android checks when the app opens or returns to the foreground. It uses `TINY_CLASH_API_ORIGIN` or defaults to the production Worker shown above. The app requires a successful check to open the game, including Solo mode.
+
+For each mandatory release, increase the APK's `versionCode` in `android/app/build.gradle` and publish a signed APK at a publicly reachable HTTPS URL. Use the same application ID and signing key as the APK already distributed. Once the download is available, set both Worker variables:
+
+- `ANDROID_UPDATE_VERSION_CODE` is the published APK's version code.
+- `ANDROID_UPDATE_URL` is the HTTPS download URL for that APK.
+
+Leave both variables unset when no update is required. When the installed version is lower, **Update now** opens the download in the browser. Android handles the installation, and the app checks the newly installed version on launch. APKs built before the update checker must receive the first update through the existing distribution channel.
 
 ## Tests
 `bun run test` / `npm test` (Node 22+ for `node:sqlite`) checks game rules, rematch, password hashing, auth/session behavior, real SQLite schema, idempotent statistics, rankings and keyset pagination. The tests use Node SQLite with a D1-shaped adapter, not a live D1 binding. `bun run build` generates the deployable HTML. Cloudflare live deployment, Wrangler integration, load testing and SvelteKit compilation have not been verified in this environment. Rate limiting is approximate; public competitive deployment needs stronger anti-boosting/account-abuse controls. Fredoka and Nunito are bundled locally as Latin variable WOFF2 fonts. Their SIL Open Font Licenses are in `public/fonts`.

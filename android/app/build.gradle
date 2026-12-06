@@ -1,14 +1,25 @@
 apply plugin: 'com.android.application'
 
+def updateOrigin = System.getenv('TINY_CLASH_API_ORIGIN') ?: 'https://tiny-clash.mukhsamr.workers.dev'
+def updateUri = new URI(updateOrigin)
+if (updateUri.scheme != 'https' || !updateUri.host || updateUri.userInfo != null ||
+        updateUri.query != null || updateUri.fragment != null || !(updateUri.path in ['', '/'])) {
+    throw new GradleException('TINY_CLASH_API_ORIGIN must be an HTTPS origin')
+}
+
 android {
     namespace = "id.amrullah.tinyclash"
     compileSdk = rootProject.ext.compileSdkVersion
+    buildFeatures {
+        buildConfig = true
+    }
     defaultConfig {
         applicationId "id.amrullah.tinyclash"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.0.1"
+        buildConfigField 'String', 'UPDATE_ENDPOINT', "\"${updateOrigin.replaceFirst('/$', '')}/api/android-update\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

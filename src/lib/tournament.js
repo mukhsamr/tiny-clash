@@ -217,20 +217,13 @@ export function initTournament(root,{show,mascot,sound,esc,renderCupArena,restor
   const phase=result?animation.reveal?'reveal':'impact':'ready';
   let shown=[seat===0?chosen:null,seat===1?chosen:null];
   let message=seat<0?'Spectating':canPlay?'Choose your tiny hero!':'Move locked!';
-  let detail=seat<0?'Watch the current matchup.':canPlay?'Pick a skill or go straight into battle.':'Waiting for the clash or for the connection to resume.';
   if(result){
    shown=animation.reveal?[result.originalP,result.originalE]:[result.ph,result.eh];
-   const winner=result.winner==='player'?ids[0]:ids[1];
    message=animation.reveal?'Moves revealed!':result.winner==='draw'?'It’s a tie!':result.damage?'Nice hit!':'Hit blocked!';
-   detail=animation.reveal?'Here comes the clash!':result.winner==='draw'?'No damage this round.':`${name(winner)} dealt ${result.damage} damage.`;
-   if(!animation.reveal){
-    if(result.pHeal)detail+=` ${name(ids[0])} +${result.pHeal} HP.`;
-    if(result.eHeal)detail+=` ${name(ids[1])} +${result.eHeal} HP.`;
-   }
   }
   const match=(animation?.event.match??cup.active.match).join(':');
   const history=skillHistory.get(match)??[];
-  renderCupArena(body.querySelector('.cup-arena-slot'),{score,names:ids.map(name),shown,result,phase,message,detail,history});
+  renderCupArena(body.querySelector('.cup-arena-slot'),{score,names:ids.map(name),shown,result,phase,message,history});
  }
  function renderArena(){
   const {own,canPlay}=arenaState();
