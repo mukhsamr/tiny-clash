@@ -17,8 +17,8 @@ android {
         applicationId "id.amrullah.tinyclash"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 2
-        versionName "1.0.1"
+        versionCode 4
+        versionName "1.0.3"
         buildConfigField 'String', 'UPDATE_ENDPOINT', "\"${updateOrigin.replaceFirst('/$', '')}/api/android-update\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
