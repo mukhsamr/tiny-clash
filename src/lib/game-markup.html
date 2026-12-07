@@ -36,7 +36,22 @@
 <section id="result" class="screen menu hidden"><div class="eyebrow"><span class="dot"></span> DUEL COMPLETE</div><div id="result-art" class="result-art"></div><h1 id="result-title">You win!</h1><p id="result-subtitle" class="intro"></p><div id="result-stats" class="result-stats"></div><div id="duel-score" class="duel-score hidden"></div><button id="replay-btn" class="primary play-btn" data-action="start">Play again <svg class="lucide" aria-hidden="true"><use href="#icon-rotate-ccw"></use></svg></button><button id="rematch-btn" class="primary play-btn hidden" data-action="rematch">Rematch <svg class="lucide" aria-hidden="true"><use href="#icon-rotate-ccw"></use></svg></button><p id="rematch-status" class="rematch-status hidden" role="status"></p><button id="share-result" class="secondary-btn hidden" data-action="share-result"><svg class="lucide" aria-hidden="true"><use href="#icon-share-2"></use></svg> Share duel result</button><button class="text-btn" data-action="home">Main menu</button></section>
 <section id="tournament" class="screen hidden"><div id="cup-body"></div></section>
 <section id="profile-screen" class="screen hidden" aria-label="Profile"><div id="profile-body"></div></section>
+<section id="connection-screen" class="screen menu hidden" aria-labelledby="connection-title">
+<div id="connection-art" class="match-search-mascot offline-art hidden" aria-hidden="true"></div>
+<h1 id="connection-title" tabindex="-1"></h1>
+<p id="connection-message" class="intro"></p>
+<div class="menu-play">
+<button id="connection-retry" class="primary" data-action="retry-online">Try again</button>
+<a id="connection-update" class="primary hidden">Update now</a>
+<button class="secondary-btn" data-action="home">Main menu</button>
+</div>
+</section>
 </main>
+<div id="follow-popup" class="follow-popup hidden">
+<span id="follow-popup-message" role="status"></span>
+<button class="small-btn" data-action="view-follow-request">View</button>
+<button class="icon-btn" data-action="dismiss-follow-popup" aria-label="Dismiss"><svg class="lucide" aria-hidden="true"><use href="#icon-x"></use></svg></button>
+</div>
 <div id="game-toast" class="game-toast" role="status" aria-atomic="true"></div>
 <div id="dialog" class="overlay hidden"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title"><button class="icon-btn close" data-action="close" aria-label="Close dialog"><svg class="lucide" aria-hidden="true"><use href="#icon-x"></use></svg></button><div id="dialog-body"></div></div></div>
 </div>

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {ANDROID_ORIGIN,accountApi,identity,recordMatch,passwordHash,validPassword,validUsername,sameHash} from '../worker/accounts.js';
-function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON;'+['0001_accounts.sql','0002_tournaments.sql','0003_account_email.sql','0004_friends.sql','0005_duel_invites.sql','0006_tournament_invites.sql','0007_tournament_members.sql','0008_profile_avatar.sql','0009_duel_points.sql'].map(name=>readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8')).join('\n'));const wrap=(sql,params=[])=>({isRead:sql.trimStart().startsWith('SELECT'),bind:(...p)=>wrap(sql,p),first:async()=>db.prepare(sql).get(...params)??null,all:async()=>({results:db.prepare(sql).all(...params)}),run:async()=>({meta:{changes:db.prepare(sql).run(...params).changes}})});const env={DB:{prepare:sql=>wrap(sql),batch:async statements=>{db.exec('BEGIN');try{const out=[];for(const s of statements){try{out.push(s.isRead?await s.all():await s.run())}catch(e){throw e}}db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}},AUTH_PEPPER:'test-only-pepper-not-for-production-12345',AUTH_LIMIT:{limit:async()=>({success:true})}};return {db,env};}
+function fixture(){const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON;'+['0001_accounts.sql','0002_tournaments.sql','0003_account_email.sql','0004_friends.sql','0005_duel_invites.sql','0006_tournament_invites.sql','0007_tournament_members.sql','0008_profile_avatar.sql','0009_duel_points.sql','0010_android_push.sql'].map(name=>readFileSync(new URL('../migrations/'+name,import.meta.url),'utf8')).join('\n'));const wrap=(sql,params=[])=>({isRead:sql.trimStart().startsWith('SELECT'),bind:(...p)=>wrap(sql,p),first:async()=>db.prepare(sql).get(...params)??null,all:async()=>({results:db.prepare(sql).all(...params)}),run:async()=>({meta:{changes:db.prepare(sql).run(...params).changes}})});const env={DB:{prepare:sql=>wrap(sql),batch:async statements=>{db.exec('BEGIN');try{const out=[];for(const s of statements){try{out.push(s.isRead?await s.all():await s.run())}catch(e){throw e}}db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}},AUTH_PEPPER:'test-only-pepper-not-for-production-12345',AUTH_LIMIT:{limit:async()=>({success:true})}};return {db,env};}
 const request=(path,data,cookie,origin='https://tiny.test')=>new Request('https://tiny.test/api/'+path,{method:data===undefined?'GET':'POST',headers:{Origin:origin,'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},...(data===undefined?{}:{body:JSON.stringify(data)})});
 const register=async(env,username)=>{const response=await accountApi(request('auth/register',{username,email:username+'@example.test',password:'abc123'}),env,{});assert.equal(response.status,200);return {user:(await response.json()).user,cookie:response.headers.get('Set-Cookie').split(';')[0]};};
 test('profile edits validate avatar and username and preserve account identity',async()=>{
@@ -39,7 +39,16 @@ test('mutual follows expose recent online sessions and unfollow removes visibili
   await call('friends/follow',a,{username:'papy',follow:true});
   await call('friends/follow',a,{username:'Papy',follow:true});
   assert.deepEqual(await players('friends',a),[{username:'Papy',avatar:'paper',points:7,following:1,followsYou:0,online:0}]);
-  await call('friends/follow',b,{username:'Rocky',follow:true});
+  assert.deepEqual(await players('friends?pending=1',a),[]);
+  assert.equal((await players('friends?pending=1',b))[0].username,'Rocky');
+  assert.equal((await call('friends/respond',b,{username:'Rocky',accept:false})).status,200);
+  assert.deepEqual(await players('friends?pending=1',b),[]);
+  assert.equal((await call('friends/respond',b,{username:'Rocky',accept:true})).status,200);
+  assert.deepEqual(await players('friends',b),[]);
+  await call('friends/follow',a,{username:'Papy',follow:true});
+  assert.equal((await call('friends/respond',b,{username:'Rocky',accept:true})).status,200);
+  assert.equal((await call('friends/respond',b,{username:'Rocky',accept:false})).status,200);
+  assert.deepEqual(await players('friends?pending=1',b),[]);
   assert.deepEqual(await players('friends?username=Papy',a),[{username:'Papy',avatar:'paper',points:7,following:1,followsYou:1,online:1}]);
   db.prepare('UPDATE sessions SET seen_at=? WHERE user_id=?').run(Date.now()-76000,b.user.id);
   assert.equal((await players('friends',a))[0].online,0);
@@ -119,5 +128,24 @@ test('account deletion verifies the password, revokes every session and anonymiz
   const {players}=JSON.parse(db.prepare('SELECT summary FROM tournaments').get().summary);
   assert.deepEqual(players[0],{id:1,name:'Deleted player',bot:false});
   assert.equal(players[1].name,'Papy');
+ }finally{db.close();}
+});
+
+test('Android device tokens rotate and are removed with the signed-in session',async()=>{
+ const {db,env}=fixture();
+ try{
+  await register(env,'Rocky');
+  const android=(path,data,cookie)=>accountApi(request(path,data,cookie,ANDROID_ORIGIN),env,{});
+  const login=await android('auth/login',{username:'Rocky',password:'abc123'});
+  const cookie=login.headers.get('Set-Cookie').split(';')[0];
+  const token='device_token_example_0001';
+  const rotated='device_token_example_0002';
+  assert.equal((await android('push-device',{token})).status,401);
+  assert.equal((await android('push-device',{token:'invalid'},cookie)).status,400);
+  assert.equal((await android('push-device',{token},cookie)).status,200);
+  assert.equal((await android('push-device',{token:rotated},cookie)).status,200);
+  assert.deepEqual(db.prepare('SELECT token FROM android_push_devices').all().map(row=>row.token),[rotated]);
+  assert.equal((await android('auth/logout',{},cookie)).status,200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS count FROM android_push_devices').get().count,0);
  }finally{db.close();}
 });

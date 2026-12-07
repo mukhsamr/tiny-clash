@@ -64,9 +64,13 @@ Pop-Location
 
 The debug APK is generated at `android/app/build/outputs/apk/debug/app-debug.apk`. The Android project packages the same generated HTML as the Cloudflare Worker. Set `TINY_CLASH_API_ORIGIN` to the deployed Worker’s HTTPS origin to enable online play. The Worker recognizes the app origin `https://tiny-clash.localhost` and uses a separate HttpOnly cookie for the Android session.
 
+### Android push notifications
+
+Register `id.amrullah.tinyclash` in Firebase and place its `google-services.json` in `android/app/` before running `npm run android:sync` and rebuilding. Enable FCM HTTP v1 in that Firebase project and set the JSON credentials of a service account with FCM send permission as the Worker secret `FCM_SERVICE_ACCOUNT`. Apply migration `0010_android_push.sql` before deploying the Worker. Signed-in players can grant Android notification permission to receive new followers and duel invitations.
+
 ### Mandatory Android updates
 
-Deploy the Worker with `GET /api/android-update` before distributing an APK with the update checker. Android checks when the app opens or returns to the foreground. It uses `TINY_CLASH_API_ORIGIN` or defaults to the production Worker shown above. The app requires a successful check to open the game, including Solo mode.
+Deploy the Worker with `GET /api/android-update` before distributing an APK with the update checker. Android checks when the player opens Play Online, Play with a friend, Tournament, or Account. Those features require a successful version check. Solo battle starts immediately and works offline. The native update checker uses `TINY_CLASH_API_ORIGIN` or defaults to the production Worker shown above.
 
 For each mandatory release, increase the APK's `versionCode` in `android/app/build.gradle` and publish a signed APK at a publicly reachable HTTPS URL. Use the same application ID and signing key as the APK already distributed. Once the download is available, set both Worker variables:
 

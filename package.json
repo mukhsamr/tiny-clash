@@ -29,6 +29,7 @@
     "@capacitor/android": "8",
     "@capacitor/core": "8",
     "@capacitor/filesystem": "8",
+    "@capacitor/push-notifications": "8",
     "@capacitor/share": "8",
     "html2canvas": "^1.4.1"
   }

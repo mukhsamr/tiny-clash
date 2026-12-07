@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createRoom, applyMessage, expireRound, startMessages } from './room.js';
 import { androidUpdate } from './android-update.js';
+import { notifyAndroid } from './push.js';
 import { accountApi, identity, limited, json, recordMatch, ANDROID_ORIGIN, androidRequest, allowedOrigin, inviteRecipient } from './accounts.js';
 export {Matchmaker} from './matchmaker.js';
 export {TournamentRoom} from './tournament.js';
@@ -121,6 +122,7 @@ export class GameRoom extends DurableObject {
     this.removeInvite(room);
     return new Response(null,{status:101,webSocket:client});
    }
+   this.ctx.waitUntil(notifyAndroid(this.env,recipient.id,'duel',user.username));
   }
   if(room.players.length===2){
    room.started=true;

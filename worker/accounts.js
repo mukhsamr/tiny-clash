@@ -1,3 +1,5 @@
+import {notifyAndroid} from './push.js';
+
 const encoder=new TextEncoder();
 const DAY=86400000, SESSION_AGE=30*DAY;
 export const ANDROID_ORIGIN='https://tiny-clash.localhost';
@@ -60,6 +62,20 @@ export function inviteRecipient(db,user,username){
 export async function accountApi(req,env,ctx){const url=new URL(req.url),path=url.pathname;
  if(req.method==='POST'&&!allowedOrigin(req))return json({error:'Forbidden origin.'},403);
  if(path==='/api/me'&&req.method==='GET')return json({user:await identity(req,env,true)});
+ if(path==='/api/push-device'&&req.method==='POST'){
+  const session=token(req);
+  if(!androidRequest(req)||!session)return json({error:'Sign in on Android first.'},401);
+  let data;try{data=await body(req)}catch{return json({error:'Invalid request.'},400)}
+  if(typeof data?.token!=='string'||!/^[A-Za-z0-9_:-]{20,1024}$/.test(data.token))return json({error:'Invalid device token.'},400);
+  const sessionHash=await sha(session),now=Date.now();
+  const [,result]=await env.DB.batch([
+   env.DB.prepare('DELETE FROM android_push_devices WHERE session_hash=? AND token<>?').bind(sessionHash,data.token),
+   env.DB.prepare(`INSERT INTO android_push_devices(token,session_hash)
+    SELECT ?,token_hash FROM sessions WHERE token_hash=? AND expires_at>?
+    ON CONFLICT(token) DO UPDATE SET session_hash=excluded.session_hash`).bind(data.token,sessionHash,now),
+  ]);
+  return result.meta.changes?json({ok:true}):json({error:'Sign in again.'},401);
+ }
  if(path==='/api/auth/register'||path==='/api/auth/login'){
   if(req.method!=='POST')return json({error:'Method not allowed.'},405);
   if(!await limited(env,'AUTH_LIMIT',ip(req)))return json({error:'Too many attempts. Try again shortly.'},429);
@@ -163,6 +179,21 @@ export async function accountApi(req,env,ctx){const url=new URL(req.url),path=ur
    .bind(now,await sha(session),now).run();
   return result.meta.changes?json({ok:true}):json({error:'Sign in first.'},401);
  }
+ if(path==='/api/friends/respond'&&req.method==='POST'){
+  const user=await identity(req,env);
+  if(!user)return json({error:'Sign in first.'},401);
+  let data;try{data=await body(req)}catch{return json({error:'Invalid request.'},400)}
+  if(!validUsername(data?.username)||typeof data.accept!=='boolean')return json({error:'Invalid response.'},400);
+  const sender=await env.DB.prepare('SELECT id FROM users WHERE username=?').bind(data.username).first();
+  if(!sender||sender.id===user.id)return json({error:'Player not found.'},404);
+  const response=data.accept
+   ?env.DB.prepare(`INSERT INTO follows(follower_id,followed_id)
+    SELECT ?,follower_id FROM follows WHERE follower_id=? AND followed_id=? ON CONFLICT DO NOTHING`).bind(user.id,sender.id,user.id)
+   :env.DB.prepare(`DELETE FROM follows WHERE follower_id=? AND followed_id=?
+    AND NOT EXISTS (SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?)`).bind(sender.id,user.id,user.id,sender.id);
+  await response.run();
+  return json({ok:true});
+ }
  if(path==='/api/friends'||path==='/api/friends/follow'){
   const user=await identity(req,env);
   if(!user)return json({error:'Sign in first.'},401);
@@ -175,14 +206,19 @@ export async function accountApi(req,env,ctx){const url=new URL(req.url),path=ur
    const statement=data.follow
     ?'INSERT INTO follows(follower_id,followed_id) VALUES(?,?) ON CONFLICT DO NOTHING'
     :'DELETE FROM follows WHERE follower_id=? AND followed_id=?';
-   await env.DB.prepare(statement).bind(user.id,target.id).run();
+   const action=env.DB.prepare(statement).bind(user.id,target.id);
+   if(data.follow&&env.FCM_SERVICE_ACCOUNT){
+    const [result,back]=await env.DB.batch([action,env.DB.prepare('SELECT 1 FROM follows WHERE follower_id=? AND followed_id=?').bind(target.id,user.id)]);
+    if(result.meta.changes&&!back.results.length)ctx.waitUntil(notifyAndroid(env,target.id,'follow',user.username));
+   }else await action.run();
    return json({ok:true});
   }
   if(req.method!=='GET')return json({error:'Method not allowed.'},405);
   const search=url.searchParams.get('username');
   if(search!==null&&!validUsername(search))return json({error:'Enter a valid username.'},400);
   const now=Date.now();
-  const query=search===null
+  const pending=search===null&&url.searchParams.get('pending')==='1';
+  const query=pending?'incoming.follower_id IS NOT NULL AND outgoing.follower_id IS NULL':search===null
    ?'u.id IN (SELECT followed_id FROM follows WHERE follower_id=? UNION SELECT follower_id FROM follows WHERE followed_id=?)'
    :'u.username=? AND u.id<>?';
   const rows=await env.DB.prepare(`
@@ -193,8 +229,8 @@ export async function accountApi(req,env,ctx){const url=new URL(req.url),path=ur
     ) AS online
    FROM users u LEFT JOIN follows outgoing ON outgoing.follower_id=? AND outgoing.followed_id=u.id
    LEFT JOIN follows incoming ON incoming.followed_id=? AND incoming.follower_id=u.id
-   WHERE ${query} ORDER BY online DESC,u.username
-  `).bind(now-75000,now,user.id,user.id,search??user.id,user.id).all();
+   WHERE ${query} ORDER BY (followsYou AND NOT following) DESC,online DESC,u.username
+  `).bind(now-75000,now,user.id,user.id,...(pending?[]:[search??user.id,user.id])).all();
   return json({players:rows.results});
  }
  if(path==='/api/profile'&&req.method==='POST'){

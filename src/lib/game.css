@@ -781,6 +781,13 @@
 .tc .match-search #room-message { margin: 0; }
 .tc .match-search-art { display: grid; place-items: center; width: 110px; height: 100px; }
 .tc .match-search-mascot { position: relative; width: 94px; }
+.tc #account-chip { position: relative; }
+.tc #account-chip.has-follow-request::after { content: ''; position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; border-radius: 50%; background: #bd424d; border: 2px solid #fffdf8; }
+.tc .follow-popup { position: fixed; z-index: 90; bottom: max(16px, env(safe-area-inset-bottom)); right: 14px; display: flex; align-items: center; gap: 8px; max-width: min(390px, calc(100% - 28px)); background: var(--paper); border: 2px solid var(--ink); border-radius: 15px; box-shadow: 0 3px var(--ink); padding: 8px 10px; font-weight: 800; animation: tc-enter .28s ease-out; }
+.tc .friend-request-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.tc .offline-art { width: 140px; margin: 0 auto 12px; }
+.tc #connection-title { font-size: clamp(32px, 8vw, 48px); }
+.tc #connection-update { justify-content: center; text-decoration: none; }
 .tc .match-search-mascot .mascot { display: block; width: 100%; }
 .tc .match-search-mascot span {
  position: absolute;
@@ -811,6 +818,8 @@
 .tc .match-search-time .lucide { width: 14px; height: 14px; }
 .tc #match-search-time { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: no-preference) {
+ .tc .offline-art { animation: tc-bob 2.2s ease-in-out infinite; }
+ .tc .offline-art span { animation: tc-search-look 2.2s ease-in-out infinite; }
  .tc .is-searching .match-search-mascot { animation: tc-bob 1.8s ease-in-out infinite; }
  .tc .is-searching .match-search-mascot span { animation: tc-search-look 1.8s ease-in-out infinite; }
 }

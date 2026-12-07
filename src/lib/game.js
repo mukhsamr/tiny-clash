@@ -11,7 +11,7 @@ else body=`<g stroke="#b1a28b" stroke-width="2" stroke-dasharray="5 5"><path d="
 return `<svg class="mascot ${hero==='mystery'?'mystery':''}" viewBox="0 0 122 120" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><ellipse cx="61" cy="112" rx="38" ry="5" fill="#4f4130" opacity=".10"/>${body}</svg>`}
 const icon=name=>`<svg class="lucide" aria-hidden="true"><use href="#icon-${name}"></use></svg>`;
 
-export function initGame(root,{androidApiOrigin=''}={}){
+export function initGame(root,{androidApiOrigin='',androidPush=false}={}){
 const native=window.Capacitor?.isNativePlatform?.()===true;
 const apiOrigin=native?androidApiOrigin:location.origin;
 const deployed=()=>Boolean(apiOrigin)&&apiOrigin!=='null';
@@ -59,6 +59,7 @@ function openSettings(){
 }
 function show(name){
  view=name;
+ if(name!=='menu'&&name!=='profile-screen')dismissFollowPopup();
  const duel=name==='battle';
  const subpage=duel||name==='profile-screen'||name==='tournament';
  $('subpage-header').classList.toggle('hidden',!subpage);
@@ -66,7 +67,7 @@ function show(name){
  $('subpage-back').dataset.action=duel?'leave-duel':name==='tournament'?'tournament-back':'home';
  $('subpage-back').setAttribute('aria-label','Back to main menu');
  $('duel-pause').classList.toggle('hidden',!duel);
- for(const id of ['menu','battle','result','tournament','profile-screen'])$(id).classList.toggle('hidden',id!==name);
+ for(const id of ['menu','battle','result','tournament','profile-screen','connection-screen'])$(id).classList.toggle('hidden',id!==name);
 }
 let signOutTrigger,guideTrigger,duelInviteTrigger;
 function close(){
@@ -122,7 +123,63 @@ function renderControls(){$('choices').innerHTML=heroes.map((h,i)=>`<button clas
 function choose(h){if(busy||view!=='battle')return;selected=h;if(skill&&!eligible(state.player,h,skill))skill=null;lastHero=h;sound('pick');renderFighters();renderControls();setMsg('Ready to clash?')}
 function chooseSkill(k){if(busy||view!=='battle'||!eligible(state.player,selected,k)||!SKILLS[k])return;skill=skill===k?null:k;sound('pick');renderFighters();renderControls();}
 function start(network=false,remaining=CLASH_MS){if(!network)disconnect();finishing=false;rivalReady=false;rivalOffline=false;rivalRematch=false;rematchRequested=false;duelSummary=null;serial++;state=newGame();soloHistory.length=0;selected=null;skill=null;busy=false;lastHero='rock';commit();close();show('battle');setClashClock(network?remaining:0);renderScore();renderFighters();renderControls();setMsg('Choose your tiny hero!');$('p-fighter').className=$('e-fighter').className='fighter';clearSkillCards();duelSkillHistory.length=0;renderSkillHistory(duelSkillHistory);sound('pick')}
-function home(){tournament.stop();disconnect();serial++;busy=false;clearSkillCards();close();show('menu')}
+function home(){tournament.stop();disconnect();serial++;busy=false;clearSkillCards();close();show('menu');refreshPendingFollows()}
+let retryOnline,updateCheck;
+const onlineModes={
+ matchmaking:['Play Online',matchmaking],
+ online:['Play with a friend',()=>multiplayer('friends')],
+ tournament:['Tournament',()=>{disconnect();tournament.open();}],
+ account:['Account',showAccount],
+};
+function connectionScreen(title,message,{art=false,retry=true,downloadUrl=''}={}){
+ $('connection-title').textContent=title;
+ $('connection-message').textContent=message;
+ $('connection-art').innerHTML=art?mascot('rock','sad')+'<span>'+icon('zap-off')+'</span>':'';
+ $('connection-art').classList.toggle('hidden',!art);
+ $('connection-retry').classList.toggle('hidden',!retry);
+ const download=$('connection-update');
+ download.classList.toggle('hidden',!downloadUrl);
+ if(downloadUrl)download.href=downloadUrl;
+ show('connection-screen');
+ $('connection-title').focus();
+}
+async function enterOnline(label,openMode){
+ const retry=()=>enterOnline(label,openMode);
+ const showOffline=()=>connectionScreen('Internet needed',label+' requires an internet connection. Reconnect to try again.',{art:true});
+ retryOnline=retry;
+ close();
+ if(!native&&!navigator.onLine)return showOffline();
+ if(native&&deployed()){
+  connectionScreen('Checking for updates…','Solo battle is available from the main menu.',{retry:false});
+  try{
+   updateCheck??=window.Capacitor.Plugins.AndroidUpdate.check().finally(()=>{updateCheck=null;});
+   const {downloadUrl,offline}=await updateCheck;
+   if(view!=='connection-screen'||retryOnline!==retry)return;
+   if(offline)return showOffline();
+   if(downloadUrl){
+    connectionScreen('Update required',label+' needs the latest version of Tiny Clash.',{retry:false,downloadUrl});
+    return;
+   }
+   if(!user)await loadSession();
+  }catch{
+   if(view==='connection-screen'&&retryOnline===retry){
+    connectionScreen('Cannot connect',label+' needs a connection to the Tiny Clash server. Reconnect to try again.',{art:true});
+   }
+   return;
+  }
+  if(view!=='connection-screen'||retryOnline!==retry)return;
+ }
+ show('menu');
+ openMode();
+}
+function nativeBack(){
+ if(dialog){close();return true;}
+ if(view==='battle'){open('leave-duel');return true;}
+ if(view==='tournament'&&tournament.back())return true;
+ if(view==='menu')return false;
+ home();
+ return true;
+}
 function floatDamage(target,txt){const n=document.createElement('div');n.className='float-dmg';n.textContent=txt;$(target).append(n)}
 let clashClock,clashDeadline=0,nextDeadline=0;
 function setClashClock(remaining=0){
@@ -647,6 +704,13 @@ function matchmaking(){
   body.querySelector('[data-action=close]').outerHTML='<button class="primary" data-action="matchmaking">Search again</button>';
  };
 }
+function acceptDuel(code){
+ if(dialog==='online'&&navigator.onLine){connectRoom(false,{joinCode:code});return;}
+ enterOnline('Play with a friend',()=>{
+  multiplayer('room');
+  connectRoom(false,{joinCode:code});
+ });
+}
 function connectRoom(create,{friend='',joinCode='',matchedCode=''}={}){
  if(!deployed()){$('room-message').textContent='Online server is not configured.';return}
  const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -678,7 +742,7 @@ function connectRoom(create,{friend='',joinCode='',matchedCode=''}={}){
  close();
  finish(m.duel.players[0].won,{...m.duel,timeout:true});
  }else if(m.type==='result'&&m.matchId===matchId&&m.result.state.round===state.round){finishing=m.result.done;nextDeadline=performance.now()+m.remaining;close();await animateRound(m.result)}else if(m.type==='error'){const msg=m.message;if(view==='battle'&&online){busy=false;renderControls();setMsg(msg)}else if(view==='result'&&online){rematchRequested=false;renderRematch();$('rematch-status').textContent=msg;}else if($('room-message'))$('room-message').textContent=msg}else if(m.type==='left'){if(!online)return;if(view==='result'||finishing){rivalOffline=true;renderRematch();}else{home();multiplayer();$('room-message').textContent='Your friend left the room.'}}};ws.onerror=()=>{if(socket===ws&&$('room-message'))$('room-message').textContent='Cannot connect. Check your connection and try again.'};ws.onclose=()=>{if(socket!==ws)return;socket=null;roomCode='';roomWaiting=false;invitedFriend='';updateRoomButton();if(dialog==='online'&&multiplayerTab==='friends')refreshDuelInvites();if(online&&(view==='result'||finishing)){rivalOffline=true;renderRematch();}if(online&&view!=='result'&&!finishing){home();multiplayer();$('room-message').textContent='Connection closed. Join or create a new room.'}else if(!online&&$('room-message')){if(matchedCode){$('room-message').textContent='Could not connect to the duel. Try again.';$('dialog-body').querySelector('[data-action=close]').outerHTML='<button class="primary" data-action="matchmaking">Search again</button>';}else if($('room-message').textContent==='Connecting…')$('room-message').textContent='Could not connect to room.';}};}
-function click(e){const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;if(b.dataset.hero)return choose(b.dataset.hero);if(b.dataset.skill)return chooseSkill(b.dataset.skill);switch(b.dataset.action){case 'start':start();break;case 'rematch':if(online&&socket?.readyState===1&&view==='result'){rematchRequested=true;renderRematch();send({type:'rematch'});}break;case 'share-result':shareDuel();break;case 'account':if(view==='menu')showAccount();break;case 'settings':openSettings();break;case 'leaderboard':showLeaderboard();break;case 'login-form':authForm('login');break;case 'register-form':authForm('register');break;case 'delete-account':confirmAccountDeletion(b);break;case 'logout':confirmLogout(b);break;case 'confirm-logout':logout(b);break;case 'history-more':loadProfile(true);break;case 'profile':loadProfile();break;case 'edit-profile':editProfile();break;case 'friends':openFriends();break;case 'follow':changeFollow(b);break;case 'matchmaking':matchmaking();break;case 'online':multiplayer('friends');break;case 'multiplayer-friends':multiplayer('friends');break;case 'multiplayer-room':multiplayer('room');break;case 'invite-duel':connectRoom(true,{friend:b.dataset.friend});break;case 'accept-duel':connectRoom(false,{joinCode:b.dataset.code});break;case 'tournament':disconnect();close();tournament.open();break;case 'create-room':connectRoom(true);break;case 'join-room':connectRoom(false);break;case 'copy-room':copyToClipboard(roomCode,'Room code copied!');break;case 'home':home();break;case 'confirm-cup-cancel':if(dialog==='cancel-tournament'){close();tournament.cancel();}break;case 'tournament-back':if(!tournament.back())home();break;case 'leave-duel':open('leave-duel');break;case 'help':openGuide(b);break;case 'pause':if(!busy){open('pause')};break;case 'leave-room':disconnect();multiplayer();break;case 'close':close();break;case 'sound':muted=!muted;try{localStorage.setItem('tc-muted',String(muted))}catch{}soundUI();sound('pick');break;case 'clash':clash();break;}}
+function click(e){const b=e.target.closest('button');if(!b||!root.contains(b)||b.disabled)return;if(b.dataset.hero)return choose(b.dataset.hero);if(b.dataset.skill)return chooseSkill(b.dataset.skill);const mode=onlineModes[b.dataset.action];if(mode)return enterOnline(...mode);switch(b.dataset.action){case 'start':start();break;case 'retry-online':retryOnline?.();break;case 'view-follow-request':viewFollows();break;case 'dismiss-follow-popup':dismissFollowPopup();break;case 'rematch':if(online&&socket?.readyState===1&&view==='result'){rematchRequested=true;renderRematch();send({type:'rematch'});}break;case 'share-result':shareDuel();break;case 'settings':openSettings();break;case 'leaderboard':showLeaderboard();break;case 'login-form':authForm('login');break;case 'register-form':authForm('register');break;case 'delete-account':confirmAccountDeletion(b);break;case 'logout':confirmLogout(b);break;case 'confirm-logout':logout(b);break;case 'history-more':loadProfile(true);break;case 'profile':loadProfile();break;case 'edit-profile':editProfile();break;case 'friends':openFriends();break;case 'follow':changeFollow(b);break;case 'multiplayer-friends':multiplayer('friends');break;case 'multiplayer-room':multiplayer('room');break;case 'invite-duel':connectRoom(true,{friend:b.dataset.friend});break;case 'accept-duel':acceptDuel(b.dataset.code);break;case 'create-room':connectRoom(true);break;case 'join-room':connectRoom(false);break;case 'copy-room':copyToClipboard(roomCode,'Room code copied!');break;case 'home':home();break;case 'confirm-cup-cancel':if(dialog==='cancel-tournament'){close();tournament.cancel();}break;case 'tournament-back':if(!tournament.back())home();break;case 'leave-duel':open('leave-duel');break;case 'help':openGuide(b);break;case 'pause':if(!busy){open('pause')};break;case 'leave-room':disconnect();multiplayer();break;case 'close':close();break;case 'sound':muted=!muted;try{localStorage.setItem('tc-muted',String(muted))}catch{}soundUI();sound('pick');break;case 'clash':clash();break;}}
 function key(e){if(e.key==='Escape'&&dialog){close();return}if(dialog||view!=='battle'||busy||e.ctrlKey||e.metaKey||e.altKey)return;if(['1','2','3'].includes(e.key)){e.preventDefault();choose(heroes[Number(e.key)-1])}else if(e.key==='Enter'&&e.target.tagName!=='BUTTON'){e.preventDefault();clash()}}
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(path,body){if(!deployed())throw Error('Accounts and rankings require the Cloudflare deployment.');const res=await request(path,{method:body===undefined?'GET':'POST',...(body===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});let data;try{data=await res.json()}catch{throw Error('Cloudflare API unavailable.')}if(!res.ok)throw Error(data.error||'Something went wrong.');return data;}
@@ -686,7 +750,14 @@ function updateAccount(){
  const button=$('account-chip');
  $('account-name').textContent=user?.username??'Guest';
  $('account-avatar').innerHTML=user?mascot(user.avatar??'rock'):icon('user-round');
- button.setAttribute('aria-label',user?'Profile: '+user.username:'Guest');
+ if(followAccount!==user?.id){
+  followAccount=user?.id;
+  shownFollows.clear();
+  pendingFollowCount=0;
+  dismissFollowPopup();
+  if(user){refreshPendingFollows();registerAndroidPush();}
+ }
+ updateFollowIndicator();
  if(user)button.removeAttribute('aria-haspopup');
  else button.setAttribute('aria-haspopup','dialog');
 }
@@ -912,10 +983,104 @@ function friendIdentity(player,relation){
 function friendRows(players){
  return players.map(player=>{
   const mutual=player.following&&player.followsYou;
-  const relation=mutual?(player.online?'Online':'Offline'):player.following?'Following':player.followsYou?'Follows you':'';
+  const pending=player.followsYou&&!player.following;
+  const relation=mutual?(player.online?'Online':'Offline'):player.following?'Following':pending?'Follow request':'';
+  const username=esc(player.username);
+  if(pending)return `<div class="friend-row">${friendIdentity(player,relation)}
+   <div class="friend-request-actions">
+    <button class="small-btn" data-action="follow" data-username="${username}" data-response="accept" aria-label="Accept request from ${username}">Accept</button>
+    <button class="small-btn" data-action="follow" data-username="${username}" data-response="decline" aria-label="Decline request from ${username}">Decline</button>
+   </div></div>`;
   return `<div class="friend-row">${friendIdentity(player,relation)}
-  <button class="small-btn" data-action="follow" data-username="${esc(player.username)}" data-follow="${!player.following}" aria-label="${player.following?'Unfollow':'Follow'} ${esc(player.username)}">${icon(player.following?'user-round-minus':'user-round-plus')} ${player.following?'Unfollow':player.followsYou?'Follow back':'Follow'}</button></div>`;
+  <button class="small-btn" data-action="follow" data-username="${username}" data-follow="${!player.following}" aria-label="${player.following?'Unfollow':'Follow'} ${username}">${icon(player.following?'user-round-minus':'user-round-plus')} ${player.following?'Unfollow':'Follow'}</button></div>`;
  }).join('');
+}
+let followAccount,pendingFollowCount=0,followPopupTimer,followPopupSender,followPoll,notificationTarget;
+const shownFollows=new Set();
+const pushHandles=[];
+let pushListeners,pushRegistration,deviceToken,disposed=false;
+function updateFollowIndicator(){
+ const button=$('account-chip');
+ button.classList.toggle('has-follow-request',pendingFollowCount>0);
+ button.setAttribute('aria-label',user?'Profile: '+user.username+(pendingFollowCount?', pending friend requests':''):'Guest');
+}
+function dismissFollowPopup(){
+ clearTimeout(followPopupTimer);
+ followPopupSender=null;
+ $('follow-popup').classList.add('hidden');
+}
+function viewFollows(){
+ dismissFollowPopup();
+ if(view==='menu'||view==='profile-screen')enterOnline('Friends',openFriends);
+}
+async function refreshPendingFollows(force=false){
+ if(!user||!deployed()||document.visibilityState!=='visible')return;
+ const account=user.id;
+ if(!force&&followPoll?.account===account)return followPoll.promise;
+ const poll={account};
+ followPoll=poll;
+ poll.promise=api('friends?pending=1').then(({players})=>{
+  if(disposed||user?.id!==account||followPoll!==poll)return;
+  const pending=players.filter(player=>player.followsYou&&!player.following);
+  pendingFollowCount=pending.length;
+  updateFollowIndicator();
+  const names=new Set(pending.map(player=>player.username));
+  for(const name of shownFollows)if(!names.has(name))shownFollows.delete(name);
+  if(followPopupSender&&!names.has(followPopupSender))dismissFollowPopup();
+  if(view!=='menu'&&view!=='profile-screen')return;
+  const unseen=pending.filter(player=>!shownFollows.has(player.username));
+  if(!unseen.length)return;
+  unseen.forEach(player=>shownFollows.add(player.username));
+  dismissFollowPopup();
+  followPopupSender=unseen[0].username;
+  $('follow-popup-message').textContent=unseen.length===1?followPopupSender+' followed you.':unseen.length+' players followed you.';
+  $('follow-popup').classList.remove('hidden');
+  followPopupTimer=setTimeout(dismissFollowPopup,7000);
+ }).catch(()=>{}).finally(()=>{if(followPoll===poll)followPoll=null;});
+ return poll.promise;
+}
+function openNotification(){
+ if(!user||!notificationTarget)return;
+ const {recipient,kind}=notificationTarget;
+ notificationTarget=null;
+ if(recipient!==user.id||!['menu','profile-screen'].includes(view))return;
+ if(kind==='follow')viewFollows();
+ if(kind==='duel')enterOnline(...onlineModes.online);
+}
+async function registerAndroidPush(){
+ const push=window.Capacitor?.Plugins?.PushNotifications;
+ if(!native||!androidPush||!push||!user||!deployed()||disposed)return;
+ const account=user.id;
+ try{
+  pushListeners??=Promise.all([
+   push.addListener('registration',({value})=>{
+    deviceToken=value;
+    if(user&&!disposed)api('push-device',{token:value}).catch(()=>{});
+   }),
+   push.addListener('pushNotificationReceived',event=>{
+    if(event.data?.recipient!==user?.id)return;
+    if(event.data.kind==='follow')refreshPendingFollows();
+    if(event.data.kind==='duel')refreshDuelInvites();
+   }),
+   push.addListener('pushNotificationActionPerformed',event=>{
+    notificationTarget=event.notification.data;
+    openNotification();
+   }),
+  ]).then(handles=>{
+   if(disposed)handles.forEach(handle=>handle.remove());
+   else pushHandles.push(...handles);
+  });
+  await pushListeners;
+  openNotification();
+  if(user?.id!==account||disposed)return;
+  if(deviceToken){await api('push-device',{token:deviceToken});return;}
+  pushRegistration??=(async()=>{
+   let {receive}=await push.checkPermissions();
+   if(receive==='prompt')({receive}=await push.requestPermissions());
+   if(receive==='granted'&&user&&!disposed)await push.register();
+  })().finally(()=>{pushRegistration=null;});
+  await pushRegistration;
+ }catch{}
 }
 async function refreshFriends(){
  const list=$('friends-list');
@@ -950,14 +1115,17 @@ function openFriends(){
  refreshFriends();
 }
 async function changeFollow(button){
- const epoch=accountEpoch;
- button.disabled=true;
+ const epoch=accountEpoch,actor=user?.id;
+ const {username,response,follow}=button.dataset;
+ const buttons=button.closest('.friend-row').querySelectorAll('button');
+ buttons.forEach(item=>{item.disabled=true;});
  try{
-  await api('friends/follow',{username:button.dataset.username,follow:button.dataset.follow==='true'});
-  if(current(epoch))await refreshFriends();
+  if(response)await api('friends/respond',{username,accept:response==='accept'});
+  else await api('friends/follow',{username,follow:follow==='true'});
+  if(user?.id===actor)await Promise.all([current(epoch)&&refreshFriends(),refreshPendingFollows(true)]);
  }catch(error){
   if(current(epoch)&&$('friend-message'))$('friend-message').textContent=error.message;
- }finally{button.disabled=false;}
+ }finally{buttons.forEach(item=>{item.disabled=false;});}
 }
 function reportPresence(){
  if(user&&document.visibilityState==='visible')api('presence',{}).catch(()=>{});
@@ -965,6 +1133,7 @@ function reportPresence(){
 function refreshSocial(){
  if(document.visibilityState!=='visible')return;
  reportPresence();
+ refreshPendingFollows();
  refreshFriends();
  checkDuelInvites();
 }
@@ -989,5 +1158,19 @@ async function showLeaderboard(){
  }
 }
 const tournament=initTournament(root,{show,mascot,sound,esc,renderCupArena,restoreArena,dismissSkillCards,request,openSocket:connect,deployed,apiOrigin,icon,skillCards,skillDescription,rememberSkills,api,signedIn:()=>Boolean(user),toast,copyToClipboard,confirmCancel:()=>open('cancel-tournament'),closeCancel:()=>{if(dialog==='cancel-tournament')close();}});
-if(deployed())api('me').then(d=>{if(!accountBusy&&!user){user=d.user;updateAccount();reportPresence();refreshDuelInvites();}}).catch(()=>{});
-$('hero-mascots').innerHTML=['paper','rock','scissors'].map(h=>mascot(h)).join('');soundUI();root.addEventListener('click',click);document.addEventListener('keydown',key);return()=>{clearInterval(socialTimer);clearInterval(inviteTimer);document.removeEventListener('visibilitychange',refreshSocial);tournament.destroy();disconnect();serial++;root.removeEventListener('click',click);document.removeEventListener('keydown',key)}}
+let sessionRequest;
+function loadSession(){
+ if(!deployed()||!navigator.onLine)return;
+ sessionRequest??=api('me').then(d=>{
+  if(!accountBusy&&!user){user=d.user;updateAccount();reportPresence();refreshDuelInvites();}
+ }).catch(()=>{}).finally(()=>{sessionRequest=null;});
+ return sessionRequest;
+}
+loadSession();
+function reconnectAccount(){
+ loadSession();
+ registerAndroidPush();
+}
+window.addEventListener('online',reconnectAccount);
+if(native)window.tinyClashBack=nativeBack;
+$('hero-mascots').innerHTML=['paper','rock','scissors'].map(h=>mascot(h)).join('');soundUI();root.addEventListener('click',click);document.addEventListener('keydown',key);return()=>{disposed=true;dismissFollowPopup();pushHandles.forEach(handle=>handle.remove());window.removeEventListener('online',reconnectAccount);if(native&&window.tinyClashBack===nativeBack)delete window.tinyClashBack;clearInterval(socialTimer);clearInterval(inviteTimer);document.removeEventListener('visibilitychange',refreshSocial);tournament.destroy();disconnect();serial++;root.removeEventListener('click',click);document.removeEventListener('keydown',key)}}
